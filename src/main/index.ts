@@ -91,7 +91,7 @@ const IS_MINI = import.meta.env?.MAIN_VITE_POMNIA_FLAVOUR === 'mini'
 
 import { brainBaseUrl } from '@core/brain/brainTarget.js'
 import { probeTokenRole } from '@core/brain/tokenRole.js'
-import { adminToken as resolveAdminToken, serverToken as resolveServerToken } from './brainTokens.js'
+import { adoptSettingsPatch, tokenFor as selectToken, type TokenUse } from './brainTokens.js'
 import { DOC_IMPORT_EXTENSIONS, importDocument, isDocImportPath } from './docImport.js'
 import { runDocumentOcr } from './docOcr.js'
 import { removeLibraryDocumentWithIndex } from './libraryDocRemove.js'
@@ -599,7 +599,7 @@ async function warnIfRemoteBrainUnusable(): Promise<void> {
   const url = `${root}/mcp`
   // What an agent would send. After adopt that is the minted agent token in
   // the field, not the admin token stored beside it.
-  const agent = serverToken()
+  const agent = tokenFor('mcp')
   const probe = await probeMcpUrl(url, agent)
   if (!probe.reachable) {
     warnedRemoteBrain = true
@@ -799,25 +799,11 @@ function createWindow(): void {
 
 /* ── IPC ───────────────────────────────────────────────────────────────── */
 /**
- * Bearer for agent operations: MCP probes and anything that ends up in a
- * client config. The field wins. After adopt it holds the minted agent token.
+ * Bearer for one use. See brainTokens.ts for which server routes are which.
+ * Call sites name the use so a vault write cannot silently follow the field.
  */
-function serverToken(explicit?: string): string | undefined {
-  return resolveServerToken(getAppSettings(), explicit)
-}
-
-/**
- * Bearer for admin operations.
- *
- * Pasting an admin token stores it in `replicaToken` (GET /admin/tokens
- * returned 200) and the connect flow then replaces `connectToken` with an
- * agent token. Prefer the stored admin token, or those routes are called
- * with the agent token and answer 401. Fall back to the field when that is
- * the only copy — adopt has not run, which is how a fresh Mini install
- * reported "no admin token" while the same paste was accepted as admin.
- */
-function adminToken(explicit?: string): string | undefined {
-  return resolveAdminToken(getAppSettings(), explicit)
+function tokenFor(use: TokenUse, explicit?: string): string | undefined {
+  return selectToken(use, getAppSettings(), explicit)
 }
 
 function registerIpc(): void {
@@ -930,7 +916,7 @@ function registerIpc(): void {
         `cli/${composed.category}/${composed.slug}`,
         composed.files,
         st.brainMcpUrl,
-        adminToken(),
+        tokenFor('admin'),
       )
       if ('error' in r) return { ok: false as const, error: `${r.error}: ${r.detail}` }
       return {
@@ -1664,7 +1650,7 @@ description:
     // button on this panel. Clearing it is what lets a fresh paste in the
     // field through. Raising the field to admin so the push works would put
     // that admin token into every MCP client config.
-    const auth = adminToken(token)
+    const auth = tokenFor('vault-write', token)
     const root = brainVaultRoot(vaultPath)
     activity.update({ kind: 'indexing', phase: 'reindex', detail: m().replicaComparing })
     try {
@@ -1744,7 +1730,7 @@ description:
       const r = await syncVaultSurface({
         vaultRoot: brainVaultRoot(vaultPath),
         target,
-        token: adminToken(),
+        token: tokenFor('vault-write'),
       })
       const failed = [...r.push.failed, ...r.pull.failed]
       const uploaded = r.push.uploaded + r.pull.downloaded
@@ -2029,7 +2015,7 @@ description:
       if (touchedBehaviour && (IS_MINI || next.brainTarget === 'remote')) {
         void pushRemoteBehaviour({
           brainUrl: next.brainMcpUrl,
-          adminToken: adminToken(),
+          adminToken: tokenFor('admin'),
           next: {
             handshakePhrase: next.handshakePhrase,
             handshakeEnabled: next.handshakeEnabled,
@@ -2495,7 +2481,7 @@ description:
    */
   const skillsAuth = (): { url?: string; token?: string } => {
     const s = getAppSettings()
-    return { url: s.brainMcpUrl, token: adminToken() }
+    return { url: s.brainMcpUrl, token: tokenFor('admin') }
   }
 
   trustedHandle('skills:remoteList', async () => {
@@ -2616,7 +2602,7 @@ description:
     const r = await pushStagedNotes({
       stagingRoot: stagingRoot(userData),
       target: brainBaseUrl(s.brainMcpUrl ?? ''),
-      adminToken: adminToken(),
+      adminToken: tokenFor('vault-write'),
       staged: await stagedCount(userData),
     })
     if (r.ok) {
@@ -2676,10 +2662,21 @@ description:
   trustedHandle('connect:tokenStatus', async () => {
     const s = getAppSettings()
     const url = (s.brainMcpUrl ?? '').trim()
-    const token = adminToken() ?? ''
+    const token = tokenFor('admin') ?? ''
     if (!url) return { state: 'no-target' as const, detail: '' }
     if (!token) return { state: 'missing' as const, detail: '' }
     const probe = await probeTokenRole({ baseUrl: brainBaseUrl(url), token })
+    // A field-only agent token used to be sent on the next admin call and
+    // come back as write_needs_admin. Remember that it is an agent token so
+    // the next call is refused here instead of at the server.
+    if (
+      probe.role !== 'admin' &&
+      !s.replicaToken?.trim() &&
+      s.connectToken?.trim() &&
+      !s.connectIsAgent
+    ) {
+      await setAppSettings({ connectIsAgent: true })
+    }
     return { state: probe.role, detail: probe.detail }
   })
 
@@ -2692,15 +2689,15 @@ description:
 
       const probe = await probeTokenRole({ baseUrl: base, token: clean })
       if (probe.role !== 'admin') {
-        // Not admin: treat it as the agent token it probably is, and let the
-        // connection status say whether it actually works.
-        return { role: probe.role, detail: probe.detail, agentToken: clean }
+        // Not admin: the field becomes this token. The stored admin token, if
+        // any, stays — an agent paste must not wipe it.
+        const patch = adoptSettingsPatch({ pasted: clean, role: probe.role === 'unreachable' ? 'unreachable' : 'not-admin' })
+        if (patch) await setAppSettings(patch)
+        return { role: probe.role, detail: probe.detail, agentToken: probe.role === 'unreachable' ? '' : clean }
       }
 
-      await setAppSettings({ replicaToken: clean })
-      // The whole point of pasting a token is to fix the connection; waiting a
-      // minute to find out whether it worked is the wait this feature removes.
-      void checkHealthNow().then(() => refreshTrayTooltip())
+      // Mint with the paste, not with whatever admin token was already stored.
+      // A new admin paste has to replace the old one.
       const host = (() => {
         try {
           return new URL(base).hostname
@@ -2708,32 +2705,42 @@ description:
           return 'pomnia'
         }
       })()
+      let minted = ''
+      let mintError = ''
       try {
-        const minted = await createMcpToken(base, `${host}-${new Date().toISOString().slice(0, 10)}`, {
+        const created = await createMcpToken(base, `${host}-${new Date().toISOString().slice(0, 10)}`, {
           token: clean,
         })
-        return { role: 'admin' as const, detail: probe.detail, agentToken: minted.token ?? '' }
+        minted = created.token ?? ''
       } catch (e) {
-        // The admin token is stored either way — it is valid, that is what the
-        // probe just established. Only the minting failed, most often because
-        // a token of that name exists already.
-        return { role: 'admin' as const, detail: (e as Error).message, agentToken: '' }
+        // The admin token is stored either way. Only minting failed, most
+        // often because a token of that name exists already.
+        mintError = (e as Error).message
       }
+      const patch = adoptSettingsPatch({ pasted: clean, role: 'admin', mintedAgent: minted })
+      if (patch) await setAppSettings(patch)
+      void checkHealthNow().then(() => refreshTrayTooltip())
+      if (!minted) return { role: 'admin' as const, detail: mintError, agentToken: '' }
+      return { role: 'admin' as const, detail: probe.detail, agentToken: minted }
     },
   )
 
   trustedHandle(
     'connect:mcpTokenCreate',
     async (_e, brainUrl: string, name: string, explicit?: string) => {
-      // The renderer replaces the field with the minted agent token as soon as
-      // this returns. The credential the server just accepted as admin has to
-      // be stored first, or the next admin call has only the agent token.
-      //
-      // `explicit` is last on purpose. The renderer used to pass the field
-      // next to the button — an agent token, which cannot create tokens.
-      const used = adminToken(explicit)
+      // Admin credential only. After adopt the field is an agent token, and
+      // sending that here is a 403. On success the field becomes the new
+      // agent token and the credential that was accepted stays in replicaToken,
+      // in the same write, before this returns.
+      const used = tokenFor('admin', explicit)
+      if (!used) {
+        throw new Error('creating a token needs the stored admin token, not the agent token in the field')
+      }
       const minted = await createMcpToken(brainUrl, name, { token: used })
-      if (used) await setAppSettings({ replicaToken: used })
+      await setAppSettings({
+        replicaToken: used,
+        ...(minted.token ? { connectToken: minted.token, connectIsAgent: true } : {}),
+      })
       return minted
     },
   )

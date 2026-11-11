@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -139,6 +139,11 @@ describe('auth gate', () => {
     expect(await g.check(req('Bearer btk_new'))).toMatchObject({ ok: false })
 
     writeTokens(['old', 'btk_old'], ['new', 'btk_new'])
+    // The gate re-reads only when mtime changes. A rewrite in the same tick as
+    // the stat above can keep the old mtime, and the clock jump below only
+    // gets past the 2s stat guard.
+    const bumped = new Date(Date.now() + 10_000)
+    utimesSync(tokensFile, bumped, bumped)
     clock += 5000 // past the 2s re-read guard
     expect(await g.check(req('Bearer btk_new'))).toMatchObject({ ok: true, name: 'new' })
   })

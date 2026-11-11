@@ -3,29 +3,47 @@
 /**
  * Which bearer talks to Brain.
  *
- * Two fields, two jobs, after the connect flow splits them:
+ * Two fields, on purpose:
  *
- *   `replicaToken`  admin. `connect:tokenAdopt` writes it after GET /admin/tokens
- *                   accepts the paste, and a successful mint writes the
- *                   credential it just used, so the field can then be replaced
- *                   with the agent token. It never goes back to the renderer.
- *                   Vault writes, /admin/skills, /admin/prompts,
- *                   /admin/behaviour and ingest all need it.
- *   `connectToken`  the field. After that paste the renderer replaces it with
- *                   the minted agent token, which is what MCP configs and
- *                   agent probes must send. Before adopt — a fresh Mini
- *                   install was the case — the field may itself still be the
- *                   admin token.
+ *   `replicaToken`   admin. Written when a paste is confirmed by GET /admin/tokens
+ *                    (200). Never returned to the renderer, never written into
+ *                    MCP client configs.
+ *   `connectToken`   the field. After that paste it is the minted agent token,
+ *                    which is what MCP configs and agent probes must send.
+ *                    `connectIsAgent` records that this field is an agent token.
+ *                    Older files omit the flag: a lone connectToken may still
+ *                    be an admin paste that was never adopted.
  *
- * Reading one field for both jobs is how each half breaks. Agent calls that
- * prefer `replicaToken` send an admin token into client configs. Admin calls
- * that prefer `connectToken` send the agent token and the server answers 401.
+ * Bulk `/sync` writes and every `/admin/*` route require an admin token on a
+ * vault this server owns. An agent token there is `write_needs_admin` or 403.
+ * That is not a bug in the role check: `/sync` can replace the vault surface
+ * (skills, prompts, USER.md), which is not the scoped note write MCP already
+ * allows an agent (`save_conversation`, `checkpoint_session`). Mini therefore
+ * sends `replicaToken` for those routes, and does not fall back to a field
+ * it knows is an agent token.
  */
 
 export interface BrainTokens {
   connectToken?: string
   replicaToken?: string
+  /** True once the field is known to be an agent token, not an admin paste. */
+  connectIsAgent?: boolean
 }
+
+/**
+ * What the caller is about to do. The server requirement is fixed per use;
+ * the field we read follows from that, not from whichever token was handy.
+ *
+ *   mcp          any valid token is enough; the agent token is the one that
+ *                belongs in client configs. `/mcp`, `/mcp/activity`, `/mcp/clients`.
+ *   health       `/healthz`. Any bearer unlocks the detailed body. Prefer the
+ *                agent token so the admin secret is not on a one-minute poll.
+ *   admin        `/admin/*` — skills, prompts, behaviour, minting tokens,
+ *                GET /admin/tokens. Admin role, 401/403 otherwise.
+ *   vault-write  `/sync` plan, file, reindex (and Mini ingest, which is that
+ *                protocol). Admin role when this server owns the vault.
+ */
+export type TokenUse = 'mcp' | 'health' | 'admin' | 'vault-write'
 
 function trim(value: string | undefined): string | undefined {
   const t = value?.trim()
@@ -38,10 +56,54 @@ export function serverToken(s: BrainTokens, explicit?: string): string | undefin
 }
 
 /**
- * Admin operations. The stored admin token wins, so a field that now holds
- * the minted agent token is not what /admin/* sees. The field is the fallback
- * for an install that has not stored a separate admin token yet.
+ * Admin operations.
+ *
+ * The stored admin token wins over the field. When the field is a known
+ * agent token and nothing admin is stored, return nothing — sending the
+ * agent token is what surfaces as `write_needs_admin`. When the field has
+ * not been classified, it may itself be the admin paste (adopt has not run);
+ * that remains the fallback.
  */
 export function adminToken(s: BrainTokens, explicit?: string): string | undefined {
-  return trim(s.replicaToken) || trim(s.connectToken) || trim(explicit)
+  const replica = trim(s.replicaToken)
+  if (replica) return replica
+  if (s.connectIsAgent) return undefined
+  return trim(s.connectToken) || trim(explicit)
+}
+
+/** The bearer for one use. Call sites name the use; they do not pick a field. */
+export function tokenFor(use: TokenUse, s: BrainTokens, explicit?: string): string | undefined {
+  if (use === 'mcp' || use === 'health') return serverToken(s, explicit)
+  return adminToken(s, explicit)
+}
+
+export interface AdoptInput {
+  pasted: string
+  role: 'admin' | 'not-admin' | 'unreachable'
+  /** Set when minting an agent token from the pasted admin token succeeded. */
+  mintedAgent?: string
+}
+
+/**
+ * What adopt writes. A partial settings patch: keys that are absent are left
+ * alone, which is how an agent paste does not wipe a stored admin token.
+ *
+ * Admin paste, mint succeeded: replica holds the admin token, the field
+ * becomes the new agent token.
+ * Admin paste, mint failed: replica still holds the admin token; the field
+ * is left as the paste (the caller must not write that into agent configs).
+ * Anything else that reached the server: the field is that token and is
+ * marked as an agent token. replicaToken is not in the patch.
+ */
+export function adoptSettingsPatch(input: AdoptInput): Partial<BrainTokens> | null {
+  const pasted = input.pasted.trim()
+  if (!pasted || input.role === 'unreachable') return null
+  if (input.role === 'admin') {
+    const minted = input.mintedAgent?.trim()
+    if (minted) {
+      return { replicaToken: pasted, connectToken: minted, connectIsAgent: true }
+    }
+    return { replicaToken: pasted, connectIsAgent: false }
+  }
+  return { connectToken: pasted, connectIsAgent: true }
 }

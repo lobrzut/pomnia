@@ -112,7 +112,7 @@ async function post(
     const err = p?.error ?? ''
     const refusal: Record<string, string> = {
       write_needs_admin:
-        'The target owns this vault, so writing to it needs an admin token — reissue the Connect token with --role admin.',
+        'The target owns this vault, so this push needs the stored admin token, not the agent token in the Connect field. Paste an admin token in Connect — do not raise the agent token to admin; that token is written into MCP client configs.',
       not_a_replica:
         'The target owns the vault and this version of it accepts pushes only on a read-only replica. Upgrade the server, or point this at a replica.',
     }
