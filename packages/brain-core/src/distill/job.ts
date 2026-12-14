@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { deployDistilledNotes } from './deploy.js'
 import { distillConversation, isWorthDistilling } from './engine.js'
 import { archiveInboxFiles, loadInbox } from './inbox.js'
+import { enqueueSessionFeed, formatSessionFeedLine } from './sessionFeed.js'
 import {
   loadLedger,
   markProcessedIn,
@@ -27,6 +28,15 @@ export interface DistillJobLiveConfig {
   vaultRoot: string
   writable: boolean
   readOnlyFlag: boolean
+  /**
+   * When set and enabled, copy new session notes into the inbox before this
+   * run drains it. Absent means the operator has not opted in.
+   */
+  sessionFeed?: {
+    enabled: boolean
+    cap: number
+    backfillDays: number
+  }
 }
 
 export interface DistillJobStatus {
@@ -260,6 +270,15 @@ export function createDistillJob(getConfig: () => DistillJobLiveConfig): Distill
       void (async () => {
         try {
           if (!opts.conversations?.length) {
+            const feed = c.sessionFeed
+            if (feed?.enabled) {
+              const fed = await enqueueSessionFeed({
+                vaultRoot: c.vaultRoot,
+                cap: feed.cap,
+                backfillDays: feed.backfillDays,
+              })
+              console.error(formatSessionFeedLine(fed))
+            }
             const { conversations, files } = await loadInbox(c.vaultRoot)
             const n = enqueue(conversations)
             if (n > 0) await archiveInboxFiles(files.slice(0, n), c.vaultRoot)
