@@ -91,6 +91,7 @@ const IS_MINI = import.meta.env?.MAIN_VITE_POMNIA_FLAVOUR === 'mini'
 
 import { brainBaseUrl } from '@core/brain/brainTarget.js'
 import { probeTokenRole } from '@core/brain/tokenRole.js'
+import { MINI_TOKEN_SCOPES } from '../../packages/brain-core/src/mcp/scopes.js'
 import { adoptSettingsPatch, tokenFor as selectToken, type TokenUse } from './brainTokens.js'
 import { DOC_IMPORT_EXTENSIONS, importDocument, isDocImportPath } from './docImport.js'
 import { runDocumentOcr } from './docOcr.js'
@@ -2333,9 +2334,9 @@ description:
           resolvedTarget === 'remote' && token
             ? (await probeTokenRole({ baseUrl: brainBaseUrl(url), token })).role
             : undefined
-        if (tokenRole === 'admin') {
+        if (tokenRole === 'admin' || tokenRole === 'scoped') {
           log.warn(
-            'not writing this token into agent configs: it is an admin token — mint an agent token and use that',
+            'not writing this token into agent configs: it is an admin or scoped token — mint an agent token and use that',
           )
         }
         const sync = await syncManagedMcpConfigs({
@@ -2670,14 +2671,17 @@ description:
     // come back as write_needs_admin. Remember that it is an agent token so
     // the next call is refused here instead of at the server.
     if (
-      probe.role !== 'admin' &&
+      probe.role === 'not-admin' &&
       !s.replicaToken?.trim() &&
       s.connectToken?.trim() &&
       !s.connectIsAgent
     ) {
       await setAppSettings({ connectIsAgent: true })
     }
-    return { state: probe.role, detail: probe.detail }
+    // A scoped Mini token is accepted for the routes Mini uses. The window
+    // only has an "admin token is live" lamp; that lamp is the right one.
+    const state = probe.role === 'scoped' ? 'admin' : probe.role
+    return { state, detail: probe.detail }
   })
 
   trustedHandle(
@@ -2688,6 +2692,14 @@ description:
       if (!clean) return { role: 'not-admin' as const, detail: 'empty', agentToken: '' }
 
       const probe = await probeTokenRole({ baseUrl: base, token: clean })
+      if (probe.role === 'scoped') {
+        // Already least-privilege. Keep it for Mini's routes; do not put it
+        // in the field that agent configs are written from.
+        const patch = adoptSettingsPatch({ pasted: clean, role: 'scoped' })
+        if (patch) await setAppSettings(patch)
+        void checkHealthNow().then(() => refreshTrayTooltip())
+        return { role: 'scoped' as const, detail: probe.detail, agentToken: '' }
+      }
       if (probe.role !== 'admin') {
         // Not admin: the field becomes this token. The stored admin token, if
         // any, stays — an agent paste must not wipe it.
@@ -2706,6 +2718,7 @@ description:
         }
       })()
       let minted = ''
+      let scoped = ''
       let mintError = ''
       try {
         const created = await createMcpToken(base, `${host}-${new Date().toISOString().slice(0, 10)}`, {
@@ -2713,13 +2726,36 @@ description:
         })
         minted = created.token ?? ''
       } catch (e) {
-        // The admin token is stored either way. Only minting failed, most
-        // often because a token of that name exists already.
+        // The admin token is stored either way on an old server. Only minting
+        // failed, most often because a token of that name exists already.
         mintError = (e as Error).message
       }
-      const patch = adoptSettingsPatch({ pasted: clean, role: 'admin', mintedAgent: minted })
+      // A server that answered whoami understands scopes. Mint the Mini set
+      // and drop the full admin paste. If that mint fails, keep the paste —
+      // the old replicaToken path — so Mini still works.
+      if (probe.via === 'whoami') {
+        try {
+          const created = await createMcpToken(base, `mini-${Date.now().toString(36)}`, {
+            token: clean,
+            role: 'agent',
+            scopes: MINI_TOKEN_SCOPES,
+          })
+          scoped = created.token ?? ''
+        } catch (e) {
+          if (!mintError) mintError = (e as Error).message
+        }
+      }
+      const patch = adoptSettingsPatch({
+        pasted: clean,
+        role: 'admin',
+        mintedAgent: minted,
+        mintedScoped: scoped,
+      })
       if (patch) await setAppSettings(patch)
       void checkHealthNow().then(() => refreshTrayTooltip())
+      if (scoped) {
+        return { role: 'scoped' as const, detail: probe.detail, agentToken: minted }
+      }
       if (!minted) return { role: 'admin' as const, detail: mintError, agentToken: '' }
       return { role: 'admin' as const, detail: probe.detail, agentToken: minted }
     },
@@ -2732,13 +2768,20 @@ description:
       // sending that here is a 403. On success the field becomes the new
       // agent token and the credential that was accepted stays in replicaToken,
       // in the same write, before this returns.
+      if (getAppSettings().replicaIsScoped && !explicit?.trim()) {
+        throw new Error(
+          'the stored Mini token cannot mint tokens — paste an admin token to issue another agent token',
+        )
+      }
       const used = tokenFor('admin', explicit)
       if (!used) {
         throw new Error('creating a token needs the stored admin token, not the agent token in the field')
       }
       const minted = await createMcpToken(brainUrl, name, { token: used })
       await setAppSettings({
-        replicaToken: used,
+        // A scoped replica stays the operating credential. Replacing it with
+        // the admin paste would put a full admin token back on disk.
+        ...(getAppSettings().replicaIsScoped ? {} : { replicaToken: used }),
         ...(minted.token ? { connectToken: minted.token, connectIsAgent: true } : {}),
       })
       return minted

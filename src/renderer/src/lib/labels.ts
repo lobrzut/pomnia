@@ -503,6 +503,8 @@ export interface UiLabels {
   tokenAdoptAdmin: string
   tokenAdoptAdminDetail: string
   tokenAdoptAdminNoMint: string
+  tokenAdoptScoped: string
+  tokenAdoptScopedDetail: string
   tokenAdoptAgent: string
   tokenAdoptAgentDetail: string
   tokenAdoptUnreachable: string
@@ -1509,6 +1511,8 @@ const PL_LABELS: UiLabels = {
   tokenAdoptAdmin: 'Token admina rozpoznany',
   tokenAdoptAdminDetail: 'Zapisany poza oknem. Token agenta utworzyłem sam i wstawiłem powyżej.',
   tokenAdoptAdminNoMint: 'Token admina zapisany, ale nie udało się utworzyć tokena agenta',
+  tokenAdoptScoped: 'Zapisany token o ograniczonych zakresach',
+  tokenAdoptScopedDetail: 'Wystarcza do skills, promptów, zachowania i synchronizacji. Nie trafia do konfiguracji agentów.',
   tokenAdoptAgent: 'Token agenta',
   tokenAdoptAgentDetail: 'Trafi do konfiguracji klientów MCP. Do sterowania zachowaniem agenta potrzeba tokena admina.',
   tokenAdoptUnreachable: 'Nie mogę zapytać serwera, czym jest ten token',
@@ -2604,6 +2608,8 @@ const EN_LABELS: UiLabels = {
   tokenAdoptAdmin: 'Admin token recognised',
   tokenAdoptAdminDetail: 'Stored outside this window. An agent token was minted and filled in above.',
   tokenAdoptAdminNoMint: 'Admin token stored, but minting an agent token failed',
+  tokenAdoptScoped: 'Scoped token stored',
+  tokenAdoptScopedDetail: 'Enough for skills, prompts, behaviour and sync. It is not written into agent configs.',
   tokenAdoptAgent: 'Agent token',
   tokenAdoptAgentDetail: 'This goes into MCP client configs. Changing agent behaviour needs an admin token.',
   tokenAdoptUnreachable: 'Cannot ask the server what this token is',

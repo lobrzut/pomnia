@@ -48,6 +48,7 @@ describe('adopt', () => {
       replicaToken: 'btk_admin',
       connectToken: 'btk_agent',
       connectIsAgent: true,
+      replicaIsScoped: false,
     })
   })
 
@@ -55,7 +56,32 @@ describe('adopt', () => {
     expect(adoptSettingsPatch({ pasted: 'btk_admin', role: 'admin' })).toEqual({
       replicaToken: 'btk_admin',
       connectIsAgent: false,
+      replicaIsScoped: false,
     })
+  })
+
+  it('keeps a scoped mint and drops the admin paste', () => {
+    expect(
+      adoptSettingsPatch({
+        pasted: 'btk_admin',
+        role: 'admin',
+        mintedAgent: 'btk_agent',
+        mintedScoped: 'btk_mini',
+      }),
+    ).toEqual({
+      replicaToken: 'btk_mini',
+      replicaIsScoped: true,
+      connectToken: 'btk_agent',
+      connectIsAgent: true,
+    })
+    const kept = adoptSettingsPatch({ pasted: 'btk_admin', role: 'admin', mintedAgent: 'btk_agent' })
+    expect(kept?.replicaToken).toBe('btk_admin')
+  })
+
+  it('stores a pasted scoped token without touching the agent field', () => {
+    const patch = adoptSettingsPatch({ pasted: 'btk_mini', role: 'scoped' })
+    expect(patch).toEqual({ replicaToken: 'btk_mini', replicaIsScoped: true })
+    expect(patch).not.toHaveProperty('connectToken')
   })
 
   it('treats a non-admin paste as the field and does not touch the stored admin token', () => {

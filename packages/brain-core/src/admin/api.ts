@@ -33,6 +33,7 @@ import {
 } from './library.js'
 import { runListSkills } from '../mcp/tools/skills.js'
 import { COLOR_SCHEMES, isColorScheme, readSettings, validateEmbedModel, validateOllamaUrl, writeSettings } from './settings.js'
+import { parseExpiresAt } from '../mcp/scopes.js'
 import { createToken, readTokens, revokeToken, summarise } from './tokens.js'
 import {
   changePassword,
@@ -305,11 +306,30 @@ export async function handleAdmin(req: AdminRequest, deps: AdminDeps): Promise<A
   }
 
   if (path === '/admin/tokens' && method === 'POST') {
-    const b = (req.body ?? {}) as { name?: unknown; role?: unknown }
+    const b = (req.body ?? {}) as { name?: unknown; role?: unknown; scopes?: unknown; expiresAt?: unknown }
     const role = b.role === 'admin' ? 'admin' : 'agent'
-    const r = await createToken(deps.tokensFile, { name: String(b.name ?? ''), role })
-    if (!r.ok) return j(400, { error: 'invalid_token', detail: r.detail })
-    audit(req.actor, `created ${role} token "${r.summary.name}"`)
+    let scopes: string[] | undefined
+    if (b.scopes !== undefined) {
+      if (!Array.isArray(b.scopes) || b.scopes.some((s) => typeof s !== 'string')) {
+        return j(400, { error: 'invalid_scope', detail: 'scopes must be an array of scope names' })
+      }
+      scopes = b.scopes as string[]
+    }
+    const expiry = parseExpiresAt(b.expiresAt)
+    if (!expiry.ok) return j(400, { error: 'invalid_expiry', detail: expiry.detail })
+    const r = await createToken(deps.tokensFile, {
+      name: String(b.name ?? ''),
+      role,
+      ...(scopes ? { scopes } : {}),
+      ...(expiry.expiresAt ? { expiresAt: expiry.expiresAt } : {}),
+    })
+    if (!r.ok) {
+      const error = r.detail.startsWith('unknown scope') || r.detail.startsWith('scopes must')
+        ? 'invalid_scope'
+        : 'invalid_token'
+      return j(400, { error, detail: r.detail })
+    }
+    audit(req.actor, `created ${role} token "${r.summary.name}" scopes=${r.summary.scopes.join(',')}`)
     // The only time the secret is ever returned. There is no read-back route.
     return j(201, { token: r.token, summary: r.summary })
   }

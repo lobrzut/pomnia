@@ -139,3 +139,59 @@ describe('a tokens file that cannot be trusted', () => {
     expect((await gate().check(req('btk_x'), 'admin')).reason).toBe('forbidden')
   })
 })
+
+describe('scopes and expiry on the gate', () => {
+  it('reports the role default when the file has no scopes field', async () => {
+    const r = await gate().check(req('btk_agent'))
+    expect(r.ok).toBe(true)
+    expect(r.scopes).toEqual(['mcp:read', 'notes:write'])
+    const admin = await gate().check(req('btk_admin'))
+    expect(admin.scopes).toContain('tokens:admin')
+    expect(admin.scopes).toContain('vault:sync')
+  })
+
+  it('uses an explicit list instead of the role', async () => {
+    await writeFile(
+      file,
+      JSON.stringify([{ name: 'mini', token: 'btk_mini', role: 'agent', scopes: ['mcp:read', 'vault:sync'] }]),
+      'utf8',
+    )
+    const r = await gate().check(req('btk_mini'))
+    expect(r.scopes).toEqual(['mcp:read', 'vault:sync'])
+  })
+
+  it('answers 401-shaped expired, and does not burn the rate limit doing it', async () => {
+    await writeFile(
+      file,
+      JSON.stringify([
+        { name: 'old', token: 'btk_old', role: 'admin', expiresAt: '2020-01-01T00:00:00.000Z' },
+      ]),
+      'utf8',
+    )
+    const g = createAuthGate({ host: '0.0.0.0', tokensFile: file, maxFailsPerMinute: 2 })
+    for (let i = 0; i < 5; i++) {
+      expect((await g.check(req('btk_old'))).reason).toBe('expired')
+    }
+    expect((await g.check(req('btk_no_such'))).reason).not.toBe('rate_limited')
+  })
+
+  it('rejects a token whose scopes are all unknown', async () => {
+    await writeFile(
+      file,
+      JSON.stringify([{ name: 'odd', token: 'btk_odd', role: 'admin', scopes: ['root', 'superuser'] }]),
+      'utf8',
+    )
+    const g = createAuthGate({ host: '0.0.0.0', tokensFile: file, maxFailsPerMinute: 2 })
+    for (let i = 0; i < 4; i++) expect((await g.check(req('btk_odd'))).reason).toBe('bad_token')
+    expect((await g.check(req('btk_other'))).reason).not.toBe('rate_limited')
+  })
+
+  it('treats an unparseable expiry as expired', async () => {
+    await writeFile(
+      file,
+      JSON.stringify([{ name: 'bad', token: 'btk_bad', role: 'agent', expiresAt: 'not-a-date' }]),
+      'utf8',
+    )
+    expect((await gate().check(req('btk_bad'))).reason).toBe('expired')
+  })
+})

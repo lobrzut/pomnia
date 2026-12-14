@@ -200,6 +200,10 @@ npm run cli brain search   --notes ~/brain-notes "…"
 
 Remote / KVM = advanced mode (your own Brain server on the LAN) — see docs above.
 
+## Token scopes
+
+brain-core tokens may carry `scopes` and `expiresAt`. A token file from before that field still works and is not rewritten: `admin` keeps every scope, `agent` keeps `mcp:read` and `notes:write` (the MCP writes it already had). A listed scope set replaces the role. Unknown or expired bearers are 401; a real token missing the scope for the route is 403 with `missing_scope` (sync writes also keep `write_needs_admin`). Mini, on a server that advertises `features.tokenScopes`, stores a token limited to `notes:write`, `vault:sync`, `behaviour:write`, `skills:write`, `prompts:write` and `mcp:read`, and still puts only an agent token into MCP configs. An older server keeps the admin token in the main process. Details: [docs/MINI-TOKENS.md](docs/MINI-TOKENS.md).
+
 ## Security
 
 Rules: [SECURITY.md](SECURITY.md).

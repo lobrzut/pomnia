@@ -66,6 +66,8 @@ describe('auth gate', () => {
       ok: true,
       name: 'claude-code-laptop',
       role: 'agent',
+      scopes: ['mcp:read', 'notes:write'],
+      expiresAt: null,
     })
   })
 

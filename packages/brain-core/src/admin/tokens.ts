@@ -24,6 +24,13 @@ import { dirname } from 'node:path'
 
 import { writeFileKeepingPrev } from '../archive/durableWrite.js'
 import type { TokenRole } from '../mcp/auth.js'
+import {
+  effectiveScopes,
+  isExpired,
+  isTokenScope,
+  type TokenScope,
+  validateScopes,
+} from '../mcp/scopes.js'
 import { withStoreLock } from '../storage/storeLock.js'
 
 export interface StoredToken {
@@ -33,6 +40,14 @@ export interface StoredToken {
   created: string
   /** Set by the auth gate on use; absent until first seen. */
   lastUsed?: string
+  /**
+   * Absent on every token issued before scopes existed. Readers apply the
+   * role default; writers must not invent this field on touch, or a later
+   * reader cannot tell "legacy admin" from "admin, explicitly narrowed".
+   */
+  scopes?: TokenScope[]
+  /** ISO time. Absent means the token does not expire. */
+  expiresAt?: string
 }
 
 /** What an admin may look at: everything except the secret. */
@@ -41,6 +56,12 @@ export interface TokenSummary {
   role: TokenRole
   created: string
   lastUsed?: string
+  /** Effective grant: explicit scopes, or the role default when none were stored. */
+  scopes: TokenScope[]
+  /** True when the file has no scopes field and the role supplied these. */
+  implicitScopes: boolean
+  expiresAt?: string
+  expired: boolean
   /** First 8 characters, so a person can tell two entries apart. */
   hint: string
 }
@@ -64,12 +85,16 @@ export function mintToken(): string {
   return `btk_${randomBytes(32).toString('base64url')}`
 }
 
-export function summarise(t: StoredToken): TokenSummary {
+export function summarise(t: StoredToken, now = Date.now()): TokenSummary {
   return {
     name: t.name,
     role: t.role,
     created: t.created,
     ...(t.lastUsed ? { lastUsed: t.lastUsed } : {}),
+    scopes: effectiveScopes(t.role, t.scopes),
+    implicitScopes: t.scopes === undefined,
+    ...(t.expiresAt ? { expiresAt: t.expiresAt } : {}),
+    expired: isExpired(t.expiresAt, now),
     hint: `${t.token.slice(0, 12)}…`,
   }
 }
@@ -128,12 +153,31 @@ function parseStoredToken(entry: unknown, index: number): StoredToken {
   if (e.lastUsed !== undefined && typeof e.lastUsed !== 'string') {
     throw new Error(`token store[${index}] has invalid lastUsed`)
   }
+  if (e.expiresAt !== undefined && typeof e.expiresAt !== 'string') {
+    throw new Error(`token store[${index}] has invalid expiresAt`)
+  }
+  // A present scopes field is exact. A non-array is corruption, not "use the
+  // role" — that fallback is only for a field that was never written.
+  let scopes: TokenScope[] | undefined
+  if (e.scopes !== undefined) {
+    if (!Array.isArray(e.scopes)) {
+      throw new Error(`token store[${index}] has invalid scopes`)
+    }
+    for (const scope of e.scopes) {
+      if (!isTokenScope(scope)) {
+        throw new Error(`token store[${index}] has an unknown scope`)
+      }
+    }
+    scopes = effectiveScopes('agent', e.scopes)
+  }
   return {
     name: typeof e.name === 'string' ? e.name : '?',
     token: e.token,
     role: e.role === 'admin' ? 'admin' : 'agent',
     created: typeof e.created === 'string' ? e.created : new Date().toISOString(),
     ...(typeof e.lastUsed === 'string' ? { lastUsed: e.lastUsed } : {}),
+    ...(scopes ? { scopes } : {}),
+    ...(typeof e.expiresAt === 'string' ? { expiresAt: e.expiresAt } : {}),
   }
 }
 
@@ -203,10 +247,16 @@ export type CreateResult =
 
 export async function createToken(
   file: string,
-  opts: { name: string; role: TokenRole },
+  opts: { name: string; role: TokenRole; scopes?: readonly string[]; expiresAt?: string },
 ): Promise<CreateResult> {
   const name = validateTokenName(opts.name)
   if (!name.ok) return { ok: false, detail: name.detail }
+  let scopes: TokenScope[] | undefined
+  if (opts.scopes !== undefined) {
+    const parsed = validateScopes(opts.scopes)
+    if (!parsed.ok) return { ok: false, detail: parsed.detail }
+    scopes = parsed.scopes
+  }
 
   return withStoreLock(file, async () => {
     const tokens = await readTokens(file)
@@ -220,6 +270,8 @@ export async function createToken(
       token: mintToken(),
       role: opts.role === 'admin' ? 'admin' : 'agent',
       created: new Date().toISOString(),
+      ...(scopes ? { scopes } : {}),
+      ...(opts.expiresAt ? { expiresAt: opts.expiresAt } : {}),
     }
     await writeTokens(file, [...tokens, entry])
     return { ok: true, token: entry.token, summary: summarise(entry) }
@@ -238,9 +290,15 @@ export async function revokeToken(file: string, name: string): Promise<RevokeRes
     const target = tokens.find((t) => t.name === name)
     if (!target) return { ok: false, detail: `Nie ma tokena o nazwie „${name}".` }
 
-    if (target.role === 'admin' && tokens.filter((t) => t.role === 'admin').length === 1) {
+    const now = Date.now()
+    const canMint = (t: StoredToken): boolean =>
+      !isExpired(t.expiresAt, now) && effectiveScopes(t.role, t.scopes).includes('tokens:admin')
+    if (canMint(target) && tokens.filter(canMint).length === 1) {
       // Locking yourself out of your own server is recoverable only over SSH.
       // Refusing costs one extra step; not refusing costs an evening.
+      // Counted by the tokens:admin grant, not the role string: a narrowed
+      // admin token cannot mint a replacement, so it must not be the one
+      // that "counts" as the spare.
       return {
         ok: false,
         detail: 'To ostatni token administratora — najpierw utwórz drugi, potem odbierz ten.',

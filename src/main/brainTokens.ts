@@ -28,6 +28,11 @@ export interface BrainTokens {
   replicaToken?: string
   /** True once the field is known to be an agent token, not an admin paste. */
   connectIsAgent?: boolean
+  /**
+   * True when `replicaToken` is a scoped Mini credential, not a full admin
+   * token. Old servers never set this: the replica field stays the admin paste.
+   */
+  replicaIsScoped?: boolean
 }
 
 /**
@@ -79,9 +84,14 @@ export function tokenFor(use: TokenUse, s: BrainTokens, explicit?: string): stri
 
 export interface AdoptInput {
   pasted: string
-  role: 'admin' | 'not-admin' | 'unreachable'
+  role: 'admin' | 'not-admin' | 'scoped' | 'unreachable'
   /** Set when minting an agent token from the pasted admin token succeeded. */
   mintedAgent?: string
+  /**
+   * Set when the server understands scopes and minting Mini's exact set
+   * succeeded. The paste (a full admin token) is not stored.
+   */
+  mintedScoped?: string
 }
 
 /**
@@ -98,12 +108,25 @@ export interface AdoptInput {
 export function adoptSettingsPatch(input: AdoptInput): Partial<BrainTokens> | null {
   const pasted = input.pasted.trim()
   if (!pasted || input.role === 'unreachable') return null
+  if (input.role === 'scoped') {
+    // Already the least-privilege credential. Do not copy it into the field
+    // that agent configs are built from, and do not wipe a connect token.
+    return { replicaToken: pasted, replicaIsScoped: true }
+  }
   if (input.role === 'admin') {
     const minted = input.mintedAgent?.trim()
-    if (minted) {
-      return { replicaToken: pasted, connectToken: minted, connectIsAgent: true }
+    const scoped = input.mintedScoped?.trim()
+    if (scoped) {
+      return {
+        replicaToken: scoped,
+        replicaIsScoped: true,
+        ...(minted ? { connectToken: minted, connectIsAgent: true } : { connectIsAgent: false }),
+      }
     }
-    return { replicaToken: pasted, connectIsAgent: false }
+    if (minted) {
+      return { replicaToken: pasted, connectToken: minted, connectIsAgent: true, replicaIsScoped: false }
+    }
+    return { replicaToken: pasted, connectIsAgent: false, replicaIsScoped: false }
   }
   return { connectToken: pasted, connectIsAgent: true }
 }

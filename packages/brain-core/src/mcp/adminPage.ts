@@ -293,7 +293,7 @@ ${brandSkyHtml()}
       <h2 data-i18n="clientsTitle">Klienci</h2>
       <p class="lead" data-i18n="clientsLead">Tokeny dla urządzeń i agentów — nie konta ludzi.</p>
       <table>
-        <thead><tr><th data-i18n="colName">Nazwa</th><th data-i18n="colRole">Rola</th><th data-i18n="colLast">Ostatnio</th><th></th></tr></thead>
+        <thead><tr><th data-i18n="colName">Nazwa</th><th data-i18n="colRole">Rola</th><th data-i18n="colScopes">Zakresy</th><th data-i18n="colExpires">Wygasa</th><th data-i18n="colLast">Ostatnio</th><th></th></tr></thead>
         <tbody id="tokens"></tbody>
       </table>
       <div class="row">
@@ -304,6 +304,14 @@ ${brandSkyHtml()}
         <div style="flex:0 0 9rem">
           <label for="newrole" data-i18n="colRole">Rola</label>
           <select id="newrole"><option value="agent">agent</option><option value="admin">admin</option></select>
+        </div>
+        <div style="flex:1 1 16rem">
+          <label for="newscores" data-i18n="scopesLabel">Zakresy (puste = rola)</label>
+          <input id="newscores" placeholder="mcp:read, notes:write" spellcheck="false">
+        </div>
+        <div style="flex:0 0 12rem">
+          <label for="newexp" data-i18n="expiresLabel">Wygasa</label>
+          <input id="newexp" type="datetime-local">
         </div>
         <button id="add" data-i18n="clientsIssue">Wydaj token</button>
       </div>
@@ -488,7 +496,8 @@ ${brandSkyHtml()}
       usersTitle: 'Konta panelu',
       usersLead: 'Konta do tego panelu. Nowe hasło kończy stare sesje.',
       usersNew: 'Nowe konto', usersPass: 'Hasło (min. 12 znaków)', usersCreate: 'Utwórz',
-      colName: 'Nazwa', colRole: 'Rola', colLast: 'Ostatnio', colLogin: 'Login', colLastLogin: 'Ostatnie logowanie',
+      colName: 'Nazwa', colRole: 'Rola', colScopes: 'Zakresy', colExpires: 'Wygasa', colLast: 'Ostatnio', colLogin: 'Login', colLastLogin: 'Ostatnie logowanie',
+      scopesLabel: 'Zakresy (puste = rola)', expiresLabel: 'Wygasa',
       settingsTitle: 'Ustawienia',
       setAppearance: 'Wygląd', setLanguage: 'Język', setInterface: 'Interfejs',
       languageLabel: 'Interfejs',
@@ -581,7 +590,8 @@ ${brandSkyHtml()}
       usersTitle: 'Panel accounts',
       usersLead: 'Accounts for this panel. A new password ends old sessions.',
       usersNew: 'New account', usersPass: 'Password (min. 12 chars)', usersCreate: 'Create',
-      colName: 'Name', colRole: 'Role', colLast: 'Last seen', colLogin: 'Login', colLastLogin: 'Last sign-in',
+      colName: 'Name', colRole: 'Role', colScopes: 'Scopes', colExpires: 'Expires', colLast: 'Last seen', colLogin: 'Login', colLastLogin: 'Last sign-in',
+      scopesLabel: 'Scopes (empty = role)', expiresLabel: 'Expires',
       settingsTitle: 'Settings',
       setAppearance: 'Appearance', setLanguage: 'Language', setInterface: 'Interface',
       languageLabel: 'Interface',
@@ -1047,24 +1057,41 @@ ${brandSkyHtml()}
       const role = document.createElement('td')
       const tag = document.createElement('span'); tag.className = 'tag ' + t.role; tag.textContent = t.role
       role.appendChild(tag)
+      const scopes = document.createElement('td')
+      const grant = (t.scopes || []).join(' ')
+      scopes.textContent = t.implicitScopes ? grant + ' (rola)' : (grant || '—')
+      if (t.expired) scopes.textContent += ' · expired'
+      const exp = document.createElement('td'); exp.className = 'mono'
+      exp.textContent = t.expiresAt ? new Date(t.expiresAt).toLocaleString('pl') : '—'
       const seen = document.createElement('td'); seen.className = 'mono'
       seen.textContent = t.lastUsed ? new Date(t.lastUsed).toLocaleString('pl') : '—'
       const act = document.createElement('td'); act.style.textAlign = 'right'
       const b = document.createElement('button'); b.className = 'danger'; b.textContent = 'Odbierz'
       b.onclick = () => revoke(t.name)
       act.appendChild(b)
-      tr.append(name, role, seen, act); tb.appendChild(tr)
+      tr.append(name, role, scopes, exp, seen, act); tb.appendChild(tr)
     }
   }
 
   async function addToken() {
     const box = $('clients-msg')
     try {
-      const r = await api('POST', '/admin/tokens', {
-        name: $('newname').value.trim(),
-        role: $('newrole').value,
-      })
+      const rawScopes = $('newscores').value.trim()
+      const scopes = rawScopes ? rawScopes.split(',').map(function (s) { return s.trim() }).filter(Boolean) : undefined
+      const expRaw = $('newexp').value.trim()
+      let expiresAt
+      if (expRaw) {
+        const when = new Date(expRaw)
+        if (isNaN(when.getTime())) throw new Error('expiry is not a date')
+        expiresAt = when.toISOString()
+      }
+      const payload = { name: $('newname').value.trim(), role: $('newrole').value }
+      if (scopes && scopes.length) payload.scopes = scopes
+      if (expiresAt) payload.expiresAt = expiresAt
+      const r = await api('POST', '/admin/tokens', payload)
       $('newname').value = ''
+      $('newscores').value = ''
+      $('newexp').value = ''
       const d = msg(box, 'ok', 'Token wydany. Pokazuję go RAZ — skopiuj teraz, nie da się go odczytać później.')
       const s = document.createElement('div'); s.className = 'secret'; s.textContent = r.token
       d.appendChild(s)

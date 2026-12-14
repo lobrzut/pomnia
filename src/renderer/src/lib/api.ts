@@ -356,7 +356,7 @@ export interface PomniaBridge {
   connectTokenAdopt(
     brainUrl: string,
     token: string,
-  ): Promise<{ role: 'admin' | 'not-admin' | 'unreachable'; detail: string; agentToken: string }>
+  ): Promise<{ role: 'admin' | 'not-admin' | 'scoped' | 'unreachable'; detail: string; agentToken: string }>
   /**
    * Whether the *stored* admin token is still accepted, asked of the server.
    * `hasToken` only says one was saved, which stays true after it is revoked.
