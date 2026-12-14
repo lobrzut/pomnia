@@ -52,7 +52,9 @@ export function freshState(now: number): UnsavedState {
  * a queue entry the next sync deletes.
  */
 export function isWritingTool(name: string): boolean {
-  return resetsUnsavedNag(name)
+  // inbox_append writes the vault, so a replica must refuse it. It is not
+  // "the conversation was saved", so it does not silence the unsaved nag.
+  return resetsUnsavedNag(name) || name === 'inbox_append'
 }
 
 /**

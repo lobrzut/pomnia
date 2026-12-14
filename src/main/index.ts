@@ -70,6 +70,7 @@ import { startMcpActivityPoll, stopMcpActivityPoll, setMcpActivityWindowFocused 
 import { checkForUpdate, describeUpdate } from './updateCheck.js'
 import { buildDataLocationsSnapshot, detectInstallForm } from '@core/dataLocations.js'
 import { pushRemoteBehaviour } from '@core/brain/remoteBehaviour.js'
+import { acceptRemoteInbox, discardRemoteInbox, listRemoteInbox } from '@core/brain/remoteInbox.js'
 import { pushStagedNotes } from '@core/brain/miniIngest.js'
 import { estimateSeconds, recordUpload } from '@core/brain/uploadEstimate.js'
 import { clearStaging, ingestFiles, stagedCount, stagedStats, stagingRoot } from './miniIngest.js'
@@ -2787,6 +2788,16 @@ description:
       return minted
     },
   )
+
+  const inboxCall = () => {
+    const s = getAppSettings()
+    return { brainUrl: s.brainMcpUrl, token: tokenFor('admin') }
+  }
+  trustedHandle('inbox:list', async () => listRemoteInbox(inboxCall()))
+  trustedHandle('inbox:accept', async (_e, id: string, dest: 'notes' | 'sessions') =>
+    acceptRemoteInbox({ ...inboxCall(), id, dest }),
+  )
+  trustedHandle('inbox:discard', async (_e, id: string) => discardRemoteInbox({ ...inboxCall(), id }))
 
   trustedOn('win:minimize', () => {
     if (shouldHideOnMinimize()) {

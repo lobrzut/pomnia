@@ -380,7 +380,7 @@ function createMcpServer(
       onMcpQuery?.(ev)
     }
     try {
-      const text = await callTool(toolName, toolArgs, ctx)
+      const text = await callTool(toolName, toolArgs, ctx, actor)
       return { content: [{ type: 'text', text }] }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
@@ -1325,6 +1325,10 @@ export async function createBrainServer(
           // directory the server had at boot.
           skillsRoot: () => ctx?.skillsRoot ?? config.skillsRoot ?? '',
           vaultRoot: () => ctx?.vaultRoot ?? config.vaultRoot ?? '',
+          async indexAccepted(absPath, text) {
+            if (!ctx) return
+            await indexFiles(ctx.db, ctx.embedder, [{ path: absPath, text }])
+          },
           overview: () =>
             collectOverview({
               db: ctx?.db ?? null,
