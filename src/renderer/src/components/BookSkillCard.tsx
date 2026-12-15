@@ -20,6 +20,7 @@ import { BookUp } from 'lucide-react'
 
 import { Button, GlassCard, Spinner } from './ui'
 import { Hint } from './Hint'
+import { isMini } from '../lib/flavour'
 import { api } from '../lib/api'
 import { uiLabels } from '../lib/labels'
 import { useStore } from '../store/useStore'
@@ -79,7 +80,7 @@ export function BookSkillCard({
 
   return (
     <GlassCard className={className ?? 'mb-5 p-5'}>
-      <div className="flex flex-wrap items-end gap-3">
+      <div className={isMini ? 'flex flex-col gap-4 sm:flex-row sm:items-end' : 'flex flex-wrap items-end gap-3'}>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="text-sm font-semibold text-ink">{labels.bookSkillTitle}</span>
@@ -99,7 +100,11 @@ export function BookSkillCard({
             spellCheck={false}
             disabled={busy}
             aria-label={labels.bookSkillCategory}
-            className="no-drag w-36 rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-xs text-ink placeholder:text-ink-faint"
+            className={
+              isMini
+                ? 'no-drag min-h-12 w-full rounded-2xl border border-white/10 bg-black/30 px-4 text-base text-ink placeholder:text-ink-faint sm:w-44'
+                : 'no-drag w-36 rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-xs text-ink placeholder:text-ink-faint'
+            }
           />
         </div>
         <Button onClick={() => void run()} disabled={busy}>

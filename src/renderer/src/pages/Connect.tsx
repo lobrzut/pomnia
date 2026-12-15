@@ -551,9 +551,9 @@ export default function Connect() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl">
-      <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-2xl accent-grad ring-glow">
+    <div className={isMini ? 'mx-auto w-full max-w-3xl' : 'mx-auto max-w-4xl'}>
+      <div className={isMini ? 'mb-5 flex items-center gap-4' : 'mb-6 flex items-center gap-3'}>
+        <div className={isMini ? 'flex h-14 w-14 items-center justify-center rounded-2xl accent-grad ring-glow' : 'flex h-11 w-11 items-center justify-center rounded-2xl accent-grad ring-glow'}>
           <Plug className="h-6 w-6 text-white" />
         </div>
         <div>
@@ -599,6 +599,7 @@ export default function Connect() {
           )}
           <div className="flex flex-wrap items-center gap-3">
             <Button
+              className={isMini ? 'h-12 w-full text-base' : undefined}
               onClick={() => {
                 void navigator.clipboard.writeText(agentPrompt)
                 setCopied('agent-prompt')
@@ -782,7 +783,7 @@ export default function Connect() {
               </span>
             )}
           </div>
-          <Button variant="soft" onClick={() => void refresh()} disabled={loading}>
+          <Button variant="soft" className="shrink-0" onClick={() => void refresh()} disabled={loading}>
             {loading ? <Spinner className="h-4 w-4" /> : <RefreshCw className="h-4 w-4" />}
             {labels.connectRefresh}
           </Button>
@@ -833,7 +834,7 @@ export default function Connect() {
         {isMini && (
           <div className="space-y-3">
             <label className="block">
-              <span className="mb-1.5 block text-[13px] text-ink-dim">{labels.connectAddressLabel}</span>
+              <span className="mb-2 block text-[15px] text-ink-dim">{labels.connectAddressLabel}</span>
               <Input
                 value={brainUrl}
                 onChange={(e) => {
@@ -846,7 +847,7 @@ export default function Connect() {
               />
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-[13px] text-ink-dim">{labels.connectTokenLabel}</span>
+              <span className="mb-2 block text-[15px] text-ink-dim">{labels.connectTokenLabel}</span>
               <div className="flex items-center gap-2">
                 <Input
                   value={connectToken}

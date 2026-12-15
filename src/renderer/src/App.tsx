@@ -182,7 +182,11 @@ export default function App() {
   const Page = PAGES[route] ?? PAGES[MINI_ROUTES[0]]!
 
   return (
-    <div className="grain relative flex h-full flex-col overflow-hidden" key={uiLocale}>
+    <div
+      className="grain relative flex h-full flex-col overflow-hidden"
+      data-flavour={isMini ? 'mini' : 'full'}
+      key={uiLocale}
+    >
       <Aurora />
       <TitleBar />
       <div className="relative z-10 flex min-h-0 flex-1">
@@ -211,7 +215,11 @@ export default function App() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4, pointerEvents: 'none' }}
               transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-              className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-y-auto px-4 pb-3 pt-3 sm:px-6 lg:px-9"
+              className={
+                isMini
+                  ? 'absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-y-auto px-5 pb-6 pt-5'
+                  : 'absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-y-auto px-4 pb-3 pt-3 sm:px-6 lg:px-9'
+              }
             >
               <ErrorBoundary>
                 <Page />

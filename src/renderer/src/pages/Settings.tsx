@@ -472,7 +472,7 @@ export default function Settings() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className={isMini ? 'mx-auto w-full max-w-3xl' : 'mx-auto max-w-3xl'}>
       <h1 className={`text-[26px] font-bold tracking-tight text-grad ${isMini ? 'mb-5' : 'mb-1'}`}>
         {labels.settingsTitle}
       </h1>
@@ -668,8 +668,8 @@ export default function Settings() {
                 onClick={() => setUiLocale(id)}
                 className={
                   active
-                    ? 'flex-1 rounded-lg border border-mint/35 bg-mint/15 px-3 py-2 text-sm font-medium text-ink shadow-[0_0_16px_-6px_var(--color-mint)]'
-                    : 'flex-1 rounded-lg border border-transparent px-3 py-2 text-sm font-medium text-ink-dim hover:bg-white/5 hover:text-ink'
+                    ? `flex-1 inline-flex items-center justify-center rounded-xl border border-mint/35 bg-mint/15 px-3 font-medium text-ink shadow-[0_0_16px_-6px_var(--color-mint)] ${isMini ? 'min-h-12 text-[15px]' : 'py-2 text-sm'}`
+                    : `flex-1 inline-flex items-center justify-center rounded-xl border border-transparent px-3 font-medium text-ink-dim hover:bg-white/5 hover:text-ink ${isMini ? 'min-h-12 text-[15px]' : 'py-2 text-sm'}`
                 }
               >
                 {localeLabels[id]}
@@ -700,8 +700,8 @@ export default function Settings() {
                 onClick={() => setColorScheme(id)}
                 className={
                   active
-                    ? 'flex-1 rounded-lg border border-mint/35 bg-mint/15 px-3 py-2 text-sm font-medium text-ink shadow-[0_0_16px_-6px_var(--color-mint)]'
-                    : 'flex-1 rounded-lg border border-transparent px-3 py-2 text-sm font-medium text-ink-dim hover:bg-white/5 hover:text-ink'
+                    ? `flex-1 inline-flex items-center justify-center rounded-xl border border-mint/35 bg-mint/15 px-3 font-medium text-ink shadow-[0_0_16px_-6px_var(--color-mint)] ${isMini ? 'min-h-12 text-[15px]' : 'py-2 text-sm'}`
+                    : `flex-1 inline-flex items-center justify-center rounded-xl border border-transparent px-3 font-medium text-ink-dim hover:bg-white/5 hover:text-ink ${isMini ? 'min-h-12 text-[15px]' : 'py-2 text-sm'}`
                 }
               >
                 {schemeLabels[id]}

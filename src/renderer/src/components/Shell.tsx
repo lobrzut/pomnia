@@ -143,10 +143,21 @@ export function Sidebar() {
             : labels.sidebarBusyGeneric
         : null
   return (
-    <nav className="relative z-10 flex w-[208px] shrink-0 flex-col gap-1 px-3 pb-4">
-      <div className="px-3 pb-2 pt-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-faint">
-        {labels.navNavigate}
-      </div>
+    <nav
+      className={clsx(
+        'relative z-10 flex shrink-0 flex-col pb-3',
+        // Mini's default window is 860px. A 208px sidebar leaves a short column,
+        // so below 1100px the labels sit under the icons in a narrow rail.
+        isMini
+          ? 'w-[112px] gap-1 px-1.5 pt-1 min-[1100px]:w-[212px] min-[1100px]:gap-1 min-[1100px]:px-3'
+          : 'w-[208px] gap-1 px-3',
+      )}
+    >
+      {!isMini && (
+        <div className="px-3 pb-2 pt-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-faint">
+          {labels.navNavigate}
+        </div>
+      )}
       {NAV.map((n) => {
         const active = route === n.id
         const Icon = n.icon
@@ -154,28 +165,42 @@ export function Sidebar() {
           <button
             key={n.id}
             onClick={() => setRoute(n.id)}
-            className="no-drag relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors"
+            aria-label={n.label}
+            title={n.label}
+            className={clsx(
+              'no-drag relative flex font-medium transition-colors',
+              isMini
+                ? 'min-h-[4.5rem] w-full flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-[11px] leading-tight min-[1100px]:min-h-0 min-[1100px]:flex-row min-[1100px]:justify-start min-[1100px]:gap-3 min-[1100px]:rounded-xl min-[1100px]:px-3 min-[1100px]:py-2.5 min-[1100px]:text-sm'
+                : 'items-center gap-3 rounded-xl px-3 py-2.5 text-sm',
+            )}
           >
             {active && (
               <motion.div
                 layoutId="nav-active"
-                className="absolute inset-0 rounded-xl border border-mint/20 bg-mint/8"
+                className={clsx(
+                  'absolute inset-0 border border-mint/20 bg-mint/8',
+                  isMini ? 'rounded-2xl min-[1100px]:rounded-xl' : 'rounded-xl',
+                )}
                 transition={{ type: 'spring', stiffness: 380, damping: 32 }}
               />
             )}
             <Icon
               className={clsx(
-                'relative h-[18px] w-[18px]',
+                'relative shrink-0',
+                isMini ? 'h-5 w-5 min-[1100px]:h-[18px] min-[1100px]:w-[18px]' : 'h-[18px] w-[18px]',
                 active ? 'text-mint' : n.id === 'brain' ? 'text-mint/70' : 'text-ink-faint'
               )}
             />
             <span
               className={clsx(
-                'relative flex min-w-0 flex-1 flex-col text-left',
+                'relative flex min-w-0 flex-col',
+                isMini
+                  ? 'max-w-full text-center min-[1100px]:flex-1 min-[1100px]:text-left'
+                  : 'flex-1 text-left',
                 active ? 'text-ink' : n.id === 'brain' ? 'text-mint/80' : 'text-ink-dim'
               )}
             >
-              <span className="flex items-center gap-1.5">
+              <span className={clsx('flex items-center gap-1.5', isMini && 'w-full min-w-0 max-w-full justify-center whitespace-nowrap text-center min-[1100px]:w-auto min-[1100px]:justify-start min-[1100px]:whitespace-normal min-[1100px]:text-left')}>
                 {n.label}
                 {n.id === 'brain' && pendingLibrary > 0 && (
                   <span className="rounded-full border border-amber/40 bg-amber/15 px-1.5 py-px text-[10px] font-medium leading-none text-amber">

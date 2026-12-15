@@ -191,9 +191,9 @@ export default function MiniSkills() {
   }
 
   return (
-    <div className="mx-auto flex min-h-0 w-full min-w-0 max-w-4xl flex-1 flex-col overflow-hidden">
-      <div className="mb-4 flex shrink-0 flex-wrap items-center gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl accent-grad ring-glow">
+    <div className="mx-auto flex min-h-0 w-full min-w-0 max-w-3xl flex-1 flex-col overflow-hidden">
+      <div className="mb-5 flex shrink-0 flex-wrap items-center gap-4">
+        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl accent-grad ring-glow">
           <BookOpen className="h-6 w-6 text-white" />
         </div>
         <div className="min-w-0 flex-1 basis-40">
@@ -250,7 +250,7 @@ export default function MiniSkills() {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={labels.skillsSearchPlaceholder}
                 spellCheck={false}
-                className="no-drag w-full min-w-0 rounded-xl border border-white/10 bg-black/30 py-2 pl-9 pr-3 text-sm text-ink placeholder:text-ink-faint"
+                className="no-drag min-h-12 w-full min-w-0 rounded-2xl border border-white/10 bg-black/30 py-2 pl-10 pr-4 text-base text-ink placeholder:text-ink-faint"
               />
             </div>
           </div>

@@ -935,3 +935,35 @@ html[data-theme='glass'] select:focus {
   border-color: #38bdf866;
 }
 
+/*
+  Mini's window is 860×700. The shared type scale was drawn for a 1180px
+  desktop, so inside that frame every label sat at 11–14px and the cards
+  looked like a shrunk settings form. These overrides apply only to the Mini
+  build (data-flavour is set on the shell).
+*/
+[data-flavour='mini'] h1 {
+  font-size: 2rem;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+[data-flavour='mini'] .text-sm {
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+[data-flavour='mini'] .text-xs {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+[data-flavour='mini'] .text-\[11px\] {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+[data-flavour='mini'] .text-\[10px\] {
+  font-size: 0.6875rem;
+  line-height: 1.35;
+}
+[data-flavour='mini'] .glass.p-5,
+[data-flavour='mini'] .glass.p-4 {
+  padding: 1.35rem 1.4rem;
+}
+
