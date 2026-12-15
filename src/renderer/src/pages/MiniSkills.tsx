@@ -170,7 +170,7 @@ export default function MiniSkills() {
       <ListRow
         title={skill.name}
         subtitle={skill.description}
-        meta={[skill.category, skill.path]}
+        meta={skill.category ? [skill.category] : undefined}
         copyText={async () =>
           call
             ? { text: referenceForAgent({ skills: [call], prompts: [] }), detail: labels.copiedReference }
@@ -198,7 +198,6 @@ export default function MiniSkills() {
         </div>
         <div className="min-w-0 flex-1 basis-40">
           <h1 className="text-[26px] font-bold tracking-tight text-grad">{labels.skillsTitle}</h1>
-          <p className="text-sm text-ink-dim">{labels.skillsLead}</p>
         </div>
         <Button variant="soft" className="shrink-0" onClick={() => void loadSummary()} disabled={loading}>
           {loading ? <Spinner className="h-3.5 w-3.5" /> : <RefreshCw className="h-3.5 w-3.5" />}
@@ -222,7 +221,7 @@ export default function MiniSkills() {
         <div className="min-h-0 flex-1 overflow-y-auto">
           <MarkdownEditor
             title={open.name}
-            subtitle={open.path}
+            subtitle={open.description || undefined}
             text={text}
             onChange={setText}
             onClose={() => setOpen(null)}

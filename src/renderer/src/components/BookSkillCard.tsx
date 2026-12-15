@@ -85,7 +85,7 @@ export function BookSkillCard({
             <span className="text-sm font-semibold text-ink">{labels.bookSkillTitle}</span>
             <Hint text={labels.bookSkillLead} />
           </div>
-          <p className="mt-1 text-[11px] text-ink-faint">{progress ?? labels.bookSkillNote}</p>
+          {progress ? <p className="mt-1 text-[11px] text-ink-faint">{progress}</p> : null}
         </div>
         <div>
           <div className="mb-1 flex items-center gap-1.5 text-[11px] text-ink-dim">

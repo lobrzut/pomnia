@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, Cpu, Download, FileUp, Send, Trash2, UploadCloud } from 'lucide-react'
 
-import { Button, GlassCard, Input, Spinner, Toggle } from '../components/ui'
+import { Button, GlassCard, Input, Spinner } from '../components/ui'
 import { BookSkillCard } from '../components/BookSkillCard'
 import { Hint } from '../components/Hint'
 import { api } from '../lib/api'
@@ -355,12 +355,15 @@ export default function MiniIngest() {
       </div>
 
       <GlassCard className="p-5">
-        <p className="mb-3 text-xs text-ink-dim">
-          {staged > 0 ? labels.ingestStaged(staged) : labels.ingestNothingStaged}
-          {staged > 0 && ` · ${labels.ingestBytes(bytes)}`}
-          {/* Only after a real upload has been timed. Before that, saying
-              nothing is the honest answer. */}
-          {staged > 0 && (eta === null ? ` · ${labels.ingestEtaUnknown}` : ` · ${labels.ingestEta(eta)}`)}
+        <p className="mb-3 flex items-center gap-1.5 text-xs text-ink-dim">
+          <span>
+            {staged > 0 ? labels.ingestStaged(staged) : labels.ingestNothingStaged}
+            {staged > 0 && ` · ${labels.ingestBytes(bytes)}`}
+            {/* Only after a real upload has been timed. Before that, saying
+                nothing is the honest answer. */}
+            {staged > 0 && (eta === null ? ` · ${labels.ingestEtaUnknown}` : ` · ${labels.ingestEta(eta)}`)}
+          </span>
+          <Hint text={labels.ingestSendHint} />
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <Button onClick={() => void send()} disabled={sending || parsing || staged === 0}>
@@ -386,9 +389,6 @@ export default function MiniIngest() {
               : lastPush.text}
           </div>
         )}
-        {/* Staging survives a failed send on purpose: retrying should not mean
-            parsing a 400-page PDF a second time. */}
-        <p className="mt-3 text-[11px] leading-relaxed text-ink-faint">{labels.ingestSendHint}</p>
       </GlassCard>
     </div>
   )

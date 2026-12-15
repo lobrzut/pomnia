@@ -151,7 +151,6 @@ export default function MiniPrompts() {
         </div>
         <div className="min-w-0 flex-1 basis-40">
           <h1 className="text-[26px] font-bold tracking-tight text-grad">{labels.promptsTitle}</h1>
-          <p className="text-sm text-ink-dim">{labels.promptsLead}</p>
         </div>
         <Button variant="soft" className="shrink-0" onClick={() => void load()} disabled={loading}>
           {loading ? <Spinner className="h-3.5 w-3.5" /> : <RefreshCw className="h-3.5 w-3.5" />}

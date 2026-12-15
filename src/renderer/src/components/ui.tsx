@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Pomnia
+import { useState, type ReactNode } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { AlertTriangle, CheckCircle2, Info, Loader2, X, XCircle } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { AlertTriangle, CheckCircle2, ChevronDown, Info, Loader2, X, XCircle } from 'lucide-react'
 import clsx from 'clsx'
 import { useStore } from '../store/useStore'
 
@@ -148,6 +148,35 @@ export function ProgressBar({ value, indeterminate }: { value?: number; indeterm
         animate={{ width: `${Math.min(100, Math.max(0, value ?? 0))}%` }}
         transition={{ ease: 'easeOut', duration: 0.3 }}
       />
+    </div>
+  )
+}
+
+/** A short disclosure. The control stays on the page; the note opens on request. */
+export function Disclosure({
+  label,
+  hideLabel,
+  children,
+  className,
+}: {
+  label: string
+  hideLabel: string
+  children: ReactNode
+  className?: string
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className={className}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="no-drag inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-dim transition-colors hover:text-ink"
+        aria-expanded={open}
+      >
+        <ChevronDown className={clsx('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} />
+        {open ? hideLabel : label}
+      </button>
+      {open && <div className="mt-3 space-y-3">{children}</div>}
     </div>
   )
 }
