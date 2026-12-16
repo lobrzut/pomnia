@@ -24,7 +24,7 @@ import { AgentPickBar, ListRow, ListSection } from '../components/EntityList'
 import { MarkdownEditor } from '../components/MarkdownEditor'
 import { api } from '../lib/api'
 import { skillForAgent } from '../lib/copyForAgent'
-import { referenceForAgent, skillCallName } from '@core/brain/agentReference'
+import { referenceForAgent, referenceForCategory, skillCallName } from '@core/brain/agentReference'
 import { uiLabels } from '../lib/labels'
 import { useStore } from '../store/useStore'
 
@@ -289,18 +289,27 @@ export default function MiniSkills() {
                 ))}
               </ListSection>
 
-              {/* Categories are navigation, not files: no edit, and nothing to
-                  delete — removing a category would mean removing every skill
-                  inside it, which is not a thing to offer behind one button. */}
+              {/* Categories are navigation, not files: the row opens the
+                  folder. Copy hands the agent a pointer to that folder in
+                  Pomnia. There is nothing to delete — removing a category
+                  would mean removing every skill inside it. */}
               <ListSection title={labels.skillsPacksHeading} count={summary.cliCount}>
-                {summary.categories.map((c) => (
-                  <ListRow
-                    key={c.category}
-                    title={c.category}
-                    subtitle={labels.skillsCategoryCount(c.count)}
-                    onOpen={() => setCategory(c.category)}
-                  />
-                ))}
+                {summary.categories.map((c) => {
+                  const pointer = referenceForCategory(c.category)
+                  return (
+                    <ListRow
+                      key={c.category}
+                      title={c.category}
+                      subtitle={labels.skillsCategoryCount(c.count)}
+                      onOpen={() => setCategory(c.category)}
+                      copyText={
+                        pointer
+                          ? async () => ({ text: pointer, detail: labels.copiedCategory })
+                          : undefined
+                      }
+                    />
+                  )
+                })}
               </ListSection>
             </div>
           )}

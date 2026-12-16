@@ -96,3 +96,34 @@ export function referenceForAgent(pick: {
 
   return [`${REFERENCE_PREFIX} ${groups.join('; ')}`, ...slots].join('\n') + '\n'
 }
+
+/**
+ * The label `list_skills` uses for cli packages that have no category folder.
+ * It is not a folder, so copying it as `{ category }` would send the agent
+ * looking for a category that does not exist.
+ */
+export const UNCATEGORISED_CATEGORY = '(uncategorised)'
+
+/**
+ * A pointer to one cli category, for an agent that has Pomnia connected.
+ *
+ * Pasting every skill in the category freezes a catalogue the server already
+ * holds. A category of hundreds is the same context leak `list_skills` was
+ * built to avoid: the summary exists so the agent asks for one category and
+ * then `get_skill` for the names it needs. This line says where that category
+ * lives and which call loads the current list. The skill bodies stay in Pomnia.
+ *
+ * The line is fixed and never translated, for the same reason as
+ * `referenceForAgent`: agent rules are taught one spelling.
+ *
+ *     Pomnia MCP: category "cyber-mukul" is in Pomnia. Call list_skills { category: "cyber-mukul" }, then get_skill for each skill you need.
+ */
+export function referenceForCategory(category: string): string {
+  const name = category.trim()
+  if (!name || name === UNCATEGORISED_CATEGORY) return ''
+  const quoted = JSON.stringify(name)
+  return (
+    `${REFERENCE_PREFIX} category ${quoted} is in Pomnia. ` +
+    `Call list_skills { category: ${quoted} }, then get_skill for each skill you need.\n`
+  )
+}

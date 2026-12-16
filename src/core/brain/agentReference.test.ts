@@ -2,7 +2,12 @@
 // Copyright (C) 2026 Pomnia
 import { describe, expect, it } from 'vitest'
 
-import { REFERENCE_PREFIX, referenceForAgent, skillCallName } from './agentReference.js'
+import {
+  REFERENCE_PREFIX,
+  referenceForAgent,
+  referenceForCategory,
+  skillCallName,
+} from './agentReference.js'
 
 describe('skillCallName', () => {
   it('names an own skill bare, from either side of the wire', () => {
@@ -83,5 +88,35 @@ describe('referenceForAgent', () => {
 
   it('gives nothing when nothing is picked', () => {
     expect(referenceForAgent({ skills: [], prompts: [] })).toBe('')
+  })
+})
+
+describe('referenceForCategory', () => {
+  it('names the category and tells the agent to load it from Pomnia', () => {
+    expect(referenceForCategory('cyber-mukul')).toBe(
+      'Pomnia MCP: category "cyber-mukul" is in Pomnia. Call list_skills { category: "cyber-mukul" }, then get_skill for each skill you need.\n',
+    )
+  })
+
+  it('stays a pointer: one line, no skill bodies, no token', () => {
+    const out = referenceForCategory('strategy')
+    expect(out.startsWith(`${REFERENCE_PREFIX} `)).toBe(true)
+    expect(out.endsWith('\n')).toBe(true)
+    expect(out.slice(0, -1)).not.toContain('\n')
+    expect(out).not.toMatch(/SKILL\.md|Bearer|btk_|token/i)
+    expect(out.length).toBeLessThan(400)
+  })
+
+  it('quotes a category so a space or a quote stays one argument', () => {
+    expect(referenceForCategory('art of war')).toContain('category "art of war"')
+    expect(referenceForCategory('say "hi"')).toContain('category "say \\"hi\\""')
+    expect(referenceForCategory('a\nb').slice(0, -1)).not.toContain('\n')
+  })
+
+  it('refuses a name that is not a category list_skills can open', () => {
+    expect(referenceForCategory('')).toBe('')
+    expect(referenceForCategory('   ')).toBe('')
+    expect(referenceForCategory('(uncategorised)')).toBe('')
+    expect(referenceForCategory('  (uncategorised)  ')).toBe('')
   })
 })

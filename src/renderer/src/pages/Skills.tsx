@@ -10,7 +10,7 @@ import { relativeTime } from '../lib/format'
 import { uiLabels } from '../lib/labels'
 import { api } from '../lib/api'
 import { skillForAgent } from '../lib/copyForAgent'
-import { referenceForAgent, skillCallName } from '@core/brain/agentReference'
+import { referenceForAgent, referenceForCategory, skillCallName } from '@core/brain/agentReference'
 import type { LocalSkillEntry } from '../lib/types'
 import { useStore } from '../store/useStore'
 
@@ -220,14 +220,22 @@ export default function Skills() {
                 count={imported.length}
                 empty={labels.skillsEmptyImported}
               >
-                {byCategory(imported).map((g) => (
-                  <ListRow
-                    key={g.category || '(flat)'}
-                    title={g.category || labels.skillsUncategorised}
-                    subtitle={labels.skillsCategoryCount(g.skills.length)}
-                    onOpen={() => setOpenCategory(g.category)}
-                  />
-                ))}
+                {byCategory(imported).map((g) => {
+                  const pointer = referenceForCategory(g.category)
+                  return (
+                    <ListRow
+                      key={g.category || '(flat)'}
+                      title={g.category || labels.skillsUncategorised}
+                      subtitle={labels.skillsCategoryCount(g.skills.length)}
+                      onOpen={() => setOpenCategory(g.category)}
+                      copyText={
+                        pointer
+                          ? async () => ({ text: pointer, detail: labels.copiedCategory })
+                          : undefined
+                      }
+                    />
+                  )
+                })}
               </ListSection>
             ) : (
               <ListSection

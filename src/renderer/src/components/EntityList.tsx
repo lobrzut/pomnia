@@ -16,10 +16,12 @@
  *
  * A click on a skill or prompt row copies a `Pomnia MCP:` reference, which an
  * agent with Pomnia connected resolves with its own tools; "Copy text" hands
- * over the text itself, for an agent without Pomnia. The paragraph that stood
- * here said a click copies the name, and kept saying it for a release after
- * the click stopped doing that — so if the click changes again, this changes
- * in the same commit.
+ * over the text itself, for an agent without Pomnia. A category row is the
+ * exception: the click opens the category, and "Kopiuj kategorię" copies a
+ * pointer to that folder in Pomnia. The paragraph that stood here said a
+ * click copies the name, and kept saying it for a release after the click
+ * stopped doing that — so if the click changes again, this changes in the
+ * same commit.
  *
  * Actions sit in one wrapping row, not a column. A column made every card as
  * tall as Edytuj + Kopiuj treść + Usuń, and on a narrow Mini window that
@@ -190,7 +192,10 @@ export function ListRow({
   }, [armed])
 
   const facts = (meta ?? []).filter((m): m is string => Boolean(m))
-  const activate = copyText ? () => void copyRow() : onOpen
+  // A category row has both: the click opens the folder, the button copies
+  // the pointer. A skill row has only copyText, so the click copies.
+  const clickCopies = Boolean(copyText) && !onOpen
+  const activate = clickCopies ? () => void copyRow() : onOpen
 
   return (
     <div
@@ -200,7 +205,7 @@ export function ListRow({
         activate && 'cursor-pointer hover:bg-white/[0.03]',
       )}
       onClick={activate ? () => activate() : undefined}
-      title={copyText ? labels.rowCopyReference : undefined}
+      title={clickCopies ? labels.rowCopyReference : undefined}
     >
       {onTogglePick && (
         // The wrapper carries the tooltip because a disabled input shows none,
@@ -223,7 +228,7 @@ export function ListRow({
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5">
           <span className={clsx('truncate font-semibold text-ink', isMini ? 'text-[15px]' : 'text-sm')}>{title}</span>
-          {copyText &&
+          {clickCopies &&
             (copied ? (
               <Check className="h-3 w-3 shrink-0 text-mint" />
             ) : (
@@ -262,6 +267,23 @@ export function ListRow({
             {a.label}
           </button>
         ))}
+        {copyText && onOpen && (
+          <button
+            type="button"
+            title={labels.rowCopyCategoryHint}
+            className={clsx(
+              'no-drag inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg font-medium text-iris hover:bg-white/5 hover:text-cyan',
+              isMini ? 'px-2.5 py-1.5 text-[13px]' : 'px-2 py-1 text-[11px]',
+            )}
+            onClick={(e) => {
+              e.stopPropagation()
+              void copy(copyText)
+            }}
+          >
+            <Copy className="h-3 w-3" />
+            {labels.rowCopyCategory}
+          </button>
+        )}
         {copyBody && (
           <button
             type="button"
