@@ -1,15 +1,43 @@
 name: Mini Linux AppImage
 
 # Pomnia Mini for Linux, as an Actions artifact. This does not create a tag,
-# a GitHub Release, or a release asset. master cannot build it: `build:mini:linux`
-# and electron-builder.mini-linux.yml arrive with the Mini Linux branch, so
-# the job is limited to the branch that contains both.
+# a GitHub Release, or a release asset. It runs on pull requests and pushes
+# that touch Mini packaging or the app that pack ships, so a full-flavour
+# bundle is caught before a release. workflow_dispatch stays available for a
+# manual build from any branch.
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/mini-linux-appimage.yml'
+      - 'electron-builder.mini-linux.yml'
+      - 'electron-builder.mini.yml'
+      - 'electron-builder.base.yml'
+      - 'electron.vite.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.env.mini'
+      - 'scripts/**'
+      - 'src/**'
+      - 'resources/**'
+      - 'packages/doc-parser/**'
   push:
     branches:
-      - cursor/cloud-agent-setup-prompt-de54
+      - '**'
+    paths:
+      - '.github/workflows/mini-linux-appimage.yml'
+      - 'electron-builder.mini-linux.yml'
+      - 'electron-builder.mini.yml'
+      - 'electron-builder.base.yml'
+      - 'electron.vite.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.env.mini'
+      - 'scripts/**'
+      - 'src/**'
+      - 'resources/**'
+      - 'packages/doc-parser/**'
 
 jobs:
   mini-appimage:

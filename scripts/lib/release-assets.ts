@@ -4,9 +4,10 @@
  * Shared release asset rules for check / publish / attach / CI.
  *
  * One releases/latest URL serves Windows CTA, Pomnia Mini (the zip), Linux
- * desktop, macOS, and curl|sh (brain-core tarball). A green regex on the wrong
- * version is the same defect as a missing file — patterns are therefore
- * version-bound when the tag/version is known.
+ * Mini (AppImage, versions after 0.1.91), Linux desktop, macOS, and curl|sh
+ * (brain-core tarball). A green regex on the wrong version is the same defect
+ * as a missing file — patterns are therefore version-bound when the tag/version
+ * is known.
  */
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
@@ -45,6 +46,50 @@ export function tagFromVersion(version: string): string {
 }
 
 /**
+ * Stable GitHub asset names for Linux Mini. They carry no version on purpose
+ * so pomnia.ai can link releases/latest/download/PomniaMini-linux-x64.AppImage.
+ */
+export const LINUX_MINI_APPIMAGE_NAME = 'PomniaMini-linux-x64.AppImage'
+export const LINUX_MINI_SHA_NAME = `${LINUX_MINI_APPIMAGE_NAME}.sha256`
+
+/**
+ * v0.1.91 and older were promoted without a Linux Mini AppImage. Requiring the
+ * pair on those tags would fail a release that already shipped. The next
+ * version (0.1.92 and anything newer) must carry both files.
+ */
+export const LINUX_MINI_ASSETS_REQUIRED_AFTER = '0.1.91'
+
+function releaseVersionParts(version: string): number[] {
+  const core = String(version).trim().replace(/^v/i, '').split('+')[0].split('-')[0]
+  if (!core) return [0]
+  return core.split('.').map((part) => {
+    const n = Number.parseInt(part, 10)
+    return Number.isFinite(n) ? n : 0
+  })
+}
+
+/** Numeric compare of release versions. Pre-release suffixes are ignored. */
+export function compareReleaseVersions(a: string, b: string): number {
+  const pa = releaseVersionParts(a)
+  const pb = releaseVersionParts(b)
+  const n = Math.max(pa.length, pb.length)
+  for (let i = 0; i < n; i++) {
+    const da = pa[i] ?? 0
+    const db = pb[i] ?? 0
+    if (da !== db) return da > db ? 1 : -1
+  }
+  return 0
+}
+
+export function requiresLinuxMiniAssets(version: string): boolean {
+  return compareReleaseVersions(version, LINUX_MINI_ASSETS_REQUIRED_AFTER) > 0
+}
+
+function exactAssetName(name: string): RegExp {
+  return new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)
+}
+
+/**
  * True when a filename clearly belongs to this release version.
  * Covers Pomnia-0.1.82.AppImage, pomnia_0.1.82_amd64.deb,
  * pomnia-brain-core-0.1.82-linux-x64.tar.gz, Pomnia-0.1.82-setup.exe.
@@ -62,7 +107,7 @@ export function belongsToVersion(name: string, version: string): boolean {
 
 export function requiredAssetClasses(version: string): AssetClass[] {
   const v = version.replace(/\./g, '\\.')
-  return [
+  const classes: AssetClass[] = [
     {
       id: 'win-exe',
       label: 'Windows installer',
@@ -116,7 +161,10 @@ export function requiredAssetClasses(version: string): AssetClass[] {
       label: 'Linux SHA-256',
       pattern: new RegExp(`\\.(AppImage|deb)\\.sha256$`),
       why: 'same checksum promise as Windows',
-      versionOk: (hit) => belongsToVersion(hit.replace(/\.sha256$/, ''), version),
+      // The stable Linux Mini checksum matches this shape and must not
+      // stand in for the desktop AppImage/deb checksum.
+      versionOk: (hit) =>
+        hit !== LINUX_MINI_SHA_NAME && belongsToVersion(hit.replace(/\.sha256$/, ''), version),
     },
     {
       id: 'linux-yml',
@@ -157,6 +205,25 @@ export function requiredAssetClasses(version: string): AssetClass[] {
       why: 'bootstrap.sh verifies the tarball with it',
     },
   ]
+  // Stable names, so they are not folded into the versioned Linux desktop
+  // classes. v0.1.91 and older stay complete without them.
+  if (requiresLinuxMiniAssets(version)) {
+    classes.push(
+      {
+        id: 'mini-linux-appimage',
+        label: 'Linux Mini AppImage',
+        pattern: exactAssetName(LINUX_MINI_APPIMAGE_NAME),
+        why: 'Linux Mini download — stable name on the release, no embedded Brain',
+      },
+      {
+        id: 'mini-linux-sha',
+        label: 'Linux Mini SHA-256',
+        pattern: exactAssetName(LINUX_MINI_SHA_NAME),
+        why: 'checksum for PomniaMini-linux-x64.AppImage',
+      },
+    )
+  }
+  return classes
 }
 
 export function assessReleaseAssets(assetNames: string[], version: string) {
@@ -426,6 +493,62 @@ export function collectMiniAssets(opts: { releaseDir: string; version: string })
   })
   assets.push(full, sha.shaPath)
   return { ok: errors.length === 0, present: true, errors, plan, assets, sha256: sha.hex, sizeMb }
+}
+
+/**
+ * Linux Mini AppImage in `release/mini/`, plus its SHA-256 sidecar.
+ *
+ * The file name is stable (`PomniaMini-linux-x64.AppImage`), so it must not
+ * sit in `release/` where collectLinuxDesktopAssets would treat a versionless
+ * AppImage as a foreign desktop build.
+ *
+ * Missing is allowed for v0.1.91 and older. A present file with a stale or
+ * mis-named sidecar is refused on every version — attaching it would publish
+ * a checksum that does not match the bytes. Versions after 0.1.91 are
+ * incomplete without both files, and the attach path must fail before upload.
+ */
+export function collectMiniLinuxAssets(opts: { releaseDir: string; version: string }) {
+  const { releaseDir, version } = opts
+  const required = requiresLinuxMiniAssets(version)
+  const errors: string[] = []
+  const plan: AssetPlanRow[] = []
+  const assets: string[] = []
+
+  const finishAbsent = () => {
+    if (required) {
+      errors.push(
+        `missing ${LINUX_MINI_APPIMAGE_NAME} and ${LINUX_MINI_SHA_NAME} — Linux Mini is required after v${LINUX_MINI_ASSETS_REQUIRED_AFTER}`,
+      )
+    }
+    return { ok: errors.length === 0, present: false as const, required, errors, plan, assets }
+  }
+
+  if (!existsSync(releaseDir)) return finishAbsent()
+
+  const appImages = readdirSync(releaseDir).filter((n) => n.endsWith('.AppImage'))
+  const foreign = appImages.filter((n) => n !== LINUX_MINI_APPIMAGE_NAME)
+  if (foreign.length) {
+    errors.push(
+      `unexpected AppImage in ${releaseDir}: ${foreign.join(', ')} — the release asset is ${LINUX_MINI_APPIMAGE_NAME}`,
+    )
+  }
+
+  const full = join(releaseDir, LINUX_MINI_APPIMAGE_NAME)
+  if (!existsSync(full)) return finishAbsent()
+
+  const sha = ensureMatchingSha256({ filePath: full })
+  if (!sha.ok) {
+    errors.push(sha.error)
+    return { ok: false as const, present: true, required, errors, plan, assets }
+  }
+
+  plan.push({
+    role: 'mini-linux-appimage',
+    path: full,
+    note: sha.wrote ? `wrote ${basename(sha.shaPath)}` : `sha256 ${sha.hex.slice(0, 12)}...`,
+  })
+  assets.push(full, sha.shaPath)
+  return { ok: errors.length === 0, present: true as const, required, errors, plan, assets }
 }
 
 /**

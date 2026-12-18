@@ -22,10 +22,11 @@
  * a bundle that is not Mini. It is not a way to ship the full installer.
  */
 import { execSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { assertMiniBundle } from './lib/assertMiniBundle.ts'
 import { collectMiniAssets, miniZipFileName } from './lib/release-assets.ts'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -121,7 +122,14 @@ if (process.platform !== 'win32') {
 run('npm run build:doc-parser && npm run stage:tessdata && npm run generate:build-info')
 run('npm run build:mini:bundle')
 
-assertMiniBundle(root)
+// Same check `build:mini:linux` runs before pack:mini:linux. A full-flavour
+// bundle must not be zipped under the Mini name.
+try {
+  assertMiniBundle(root)
+} catch (err) {
+  die(err instanceof Error ? err.message : String(err))
+}
+console.log('✔ bundle is Mini (pomnia-mini userData)')
 
 run('npm run pack:mini:zip')
 
@@ -135,34 +143,3 @@ console.log(`\n✔ release:mini complete — release/mini/${zipName} (${mini.siz
 console.log(`  sha256 ${mini.sha256}`)
 console.log('  unpack that zip once and run PomniaMini.exe')
 console.log(`  upload: npm run attach:mini-release`)
-
-/**
- * `--mode mini` is load-bearing. Without `.env.mini`, electron-vite builds the
- * full app and the zip would still be named PomniaMini. The full app's userData
- * path is `pomnia`; Mini's is `pomnia-mini`, and a full build constant-folds
- * that branch away.
- */
-function assertMiniBundle(rootDir) {
-  const mainDir = join(rootDir, 'out', 'main')
-  if (!existsSync(mainDir)) die('missing out/main — the Mini bundle did not build')
-  let hit = false
-  const walk = (dir) => {
-    for (const name of readdirSync(dir)) {
-      const p = join(dir, name)
-      if (statSync(p).isDirectory()) {
-        walk(p)
-        continue
-      }
-      if (!name.endsWith('.js')) continue
-      if (readFileSync(p, 'utf8').includes('pomnia-mini')) hit = true
-    }
-  }
-  walk(mainDir)
-  if (!hit) {
-    die(
-      'out/main has no pomnia-mini userData path — this bundle is not Mini.\n' +
-        '  .env.mini must be applied (--mode mini, envDir at the repo root). Refusing to pack it.',
-    )
-  }
-  console.log('✔ bundle is Mini (pomnia-mini userData)')
-}
