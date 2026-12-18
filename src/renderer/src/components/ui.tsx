@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { AlertTriangle, CheckCircle2, ChevronDown, Info, Loader2, X, XCircle } from 'lucide-react'
 import clsx from 'clsx'
+import { primaryButtonClass } from '../lib/calmChrome'
 import { isMini } from '../lib/flavour'
 import { useStore } from '../store/useStore'
 
@@ -67,7 +68,7 @@ export function Button({
       className={clsx(
         'no-drag relative inline-flex items-center justify-center gap-2 font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed',
         isMini ? 'min-h-11 rounded-2xl px-5 text-[15px]' : 'rounded-xl px-4 py-2.5 text-sm',
-        variant === 'primary' && 'accent-grad text-white shadow-[0_10px_30px_-10px_#34d399cc]',
+        variant === 'primary' && primaryButtonClass(isMini),
         variant === 'soft' && 'bg-white/8 text-ink hover:bg-white/14 border border-white/10',
         variant === 'ghost' && 'text-ink-dim hover:text-ink hover:bg-white/6',
         variant === 'danger' && 'bg-rose/15 text-rose border border-rose/30 hover:bg-rose/25',

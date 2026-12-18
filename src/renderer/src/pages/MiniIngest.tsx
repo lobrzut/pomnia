@@ -18,6 +18,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, Cpu, Download, FileUp, Send, Trash2, UploadCloud } from 'lucide-react'
 
 import { Button, GlassCard, Input, Spinner } from '../components/ui'
+import { headerMarkClass } from '../lib/calmChrome'
 import { BookSkillCard } from '../components/BookSkillCard'
 import { Hint } from '../components/Hint'
 import { api } from '../lib/api'
@@ -170,7 +171,7 @@ export default function MiniIngest() {
   return (
     <div className="mx-auto w-full max-w-3xl">
       <div className="mb-5 flex items-center gap-4">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl accent-grad ring-glow">
+        <div className={headerMarkClass(true)}>
           <UploadCloud className="h-6 w-6 text-white" />
         </div>
         <div>

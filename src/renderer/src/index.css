@@ -967,3 +967,15 @@ html[data-theme='glass'] select:focus {
   padding: 1.35rem 1.4rem;
 }
 
+/*
+  Decorative halo. Desktop only. Mini keeps the accent fill, the type scale
+  above, and the keyboard ring (`:focus-visible` in `@layer base`). This only
+  clears the coloured box-shadow. Specificity has to beat
+  `html[data-theme='…'] .ring-glow`, which would otherwise paint the halo
+  back on iris and glass.
+*/
+html[data-theme] [data-flavour='mini'] .ring-glow,
+[data-flavour='mini'] .ring-glow {
+  box-shadow: none;
+}
+

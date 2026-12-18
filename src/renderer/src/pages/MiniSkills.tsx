@@ -44,6 +44,7 @@ import {
 } from '@core/brain/miniSkillsBrowse'
 
 import { Button, GlassCard, Spinner } from '../components/ui'
+import { headerMarkClass } from '../lib/calmChrome'
 import { AgentPickBar, ListRow, ListSection } from '../components/EntityList'
 import { MarkdownEditor } from '../components/MarkdownEditor'
 import { api } from '../lib/api'
@@ -243,7 +244,7 @@ export default function MiniSkills() {
   return (
     <div className="mx-auto flex min-h-0 w-full min-w-0 max-w-3xl flex-1 flex-col overflow-hidden">
       <div className="mb-5 flex shrink-0 flex-wrap items-center gap-4">
-        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl accent-grad ring-glow">
+        <div className={headerMarkClass(true, true)}>
           <BookOpen className="h-6 w-6 text-white" />
         </div>
         <div className="min-w-0 flex-1 basis-40">
