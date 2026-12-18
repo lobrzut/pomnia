@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Pomnia
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Check,
@@ -28,11 +28,11 @@ import {
 } from '@core/brain/snippet'
 import { identifyEngine, type BrainEngine } from '@core/brain/engine'
 import { assessHealthPayload, type VersionSkewAssessment } from '@core/brain/versionSkew'
-import { brainBaseUrl, canEditBrainUrl, resolveBrainTarget } from '@core/brain/brainTarget'
+import { brainBaseUrl, canEditBrainUrl, committedBrainUrl, resolveBrainTarget } from '@core/brain/brainTarget'
+import { copyUiAfter, finishCopy, renderConnectCommand } from '@core/brain/connectCommand'
 import { isInsecureRemoteHttpUrl } from '@core/brain/transportPolicy'
 import { isMini } from '../lib/flavour'
 import { formatClientVersion } from '../lib/clientVersion'
-import { buildAgentSetupPrompt, buildGenericSnippet } from '@core/brain/genericSnippet'
 import { api } from '../lib/api'
 import { uiLabels } from '../lib/labels'
 import { getUiLocale } from '../lib/uiLocale'
@@ -109,6 +109,15 @@ export default function Connect() {
    */
   const remoteHub = 'brain-core' as const
   const brainUrl = effectiveTarget === 'embedded' ? EMBEDDED_URL : remoteBrainUrl
+  // The field and the command do not share one string. Keystrokes stay in the
+  // draft; the stored URL and the command update only once that draft is a
+  // real http(s) address. Writing each character into settings made
+  // connect:status rewrite client configs for `h`, `ht`, `http://`.
+  const [draftUrl, setDraftUrl] = useState(remoteBrainUrl)
+  const urlFocused = useRef(false)
+  useEffect(() => {
+    if (!urlFocused.current) setDraftUrl(remoteBrainUrl)
+  }, [remoteBrainUrl])
   const [loading, setLoading] = useState(true)
   const [clients, setClients] = useState<ClientStatus[]>([])
   const [brainOk, setBrainOk] = useState<boolean | null>(null)
@@ -122,6 +131,7 @@ export default function Connect() {
   const [snippetLoading, setSnippetLoading] = useState(false)
   const [mode, setMode] = useState<'new' | 'merge'>('new')
   const [copied, setCopied] = useState<string | null>(null)
+  const [copyError, setCopyError] = useState<string | null>(null)
   const [minting, setMinting] = useState(false)
   const [showPrompt, setShowPrompt] = useState(false)
   const [seen, setSeen] = useState<{
@@ -384,14 +394,14 @@ export default function Connect() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [brainTarget, brainUrl])
 
-  async function pick(id: ClientId) {
+  async function pick(id: ClientId, urlOverride?: string) {
     const c = clients.find((x) => x.id === id)
     setPicked(id)
     setMode(c && c.state !== 'not_wired' ? 'merge' : 'new')
     setSnippet(null)
     setSnippetLoading(true)
     try {
-      setSnippet(await api.connectSnippet(id, brainUrl, effectiveTarget === 'remote' ? connectToken || undefined : undefined, effectiveTarget, agentBrainMode, remoteHub))
+      setSnippet(await api.connectSnippet(id, urlOverride ?? brainUrl, effectiveTarget === 'remote' ? connectToken || undefined : undefined, effectiveTarget, agentBrainMode, remoteHub))
     } catch (e) {
       toast({ kind: 'error', title: labels.snippetBuildFailed, detail: (e as Error).message })
     } finally {
@@ -400,9 +410,9 @@ export default function Connect() {
   }
 
   // Re-build snippet after mint / when user finishes editing URL or token.
-  async function refreshSnippetIfPicked() {
+  async function refreshSnippetIfPicked(urlOverride?: string) {
     if (!picked) return
-    void pick(picked)
+    void pick(picked, urlOverride)
   }
 
   useEffect(() => {
@@ -410,16 +420,31 @@ export default function Connect() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agentBrainMode])
 
+  function commitDraftUrl(): string {
+    const committed = committedBrainUrl(draftUrl)
+    if (committed) {
+      if (committed !== remoteBrainUrl) setRemoteBrainUrl(committed)
+      if (committed !== draftUrl) setDraftUrl(committed)
+      return committed
+    }
+    if (!draftUrl.trim() && remoteBrainUrl) setRemoteBrainUrl('')
+    return draftUrl.trim() ? remoteBrainUrl : ''
+  }
+
   async function copy(text: string, key: string, label: string) {
     // A rejected clipboard write used to leave no trace at all — no tick, no
-    // toast, no error — so the snippet looked copied and the paste was stale.
-    try {
-      await navigator.clipboard.writeText(text)
-    } catch (e) {
-      toast({ kind: 'error', title: labels.copyFailed, detail: (e as Error).message })
+    // toast, no error — and the command button used to set "Copied" without
+    // waiting, so a denied clipboard still looked successful.
+    const outcome = await finishCopy((value) => navigator.clipboard.writeText(value), text)
+    const ui = copyUiAfter(outcome, key)
+    if (!ui.copied) {
+      setCopied(null)
+      setCopyError(ui.error)
+      toast({ kind: 'error', title: labels.copyFailed, detail: ui.error ?? '' })
       return
     }
-    setCopied(key)
+    setCopyError(null)
+    setCopied(ui.copied)
     window.setTimeout(() => setCopied((c) => (c === key ? null : c)), 1600)
     toast({ kind: 'success', title: labels.copied, detail: label })
   }
@@ -524,27 +549,27 @@ export default function Connect() {
   const visibleClients = CLIENT_ORDER.filter(isVisible)
   const hiddenCount = CLIENT_ORDER.length - visibleClients.length
   const connectedCount = visibleClients.filter((id) => clients.find((c) => c.id === id)?.state === 'wired').length
-  const dashboardUrl = effectiveTarget === 'remote' && brainUrl ? brainBaseUrl(brainUrl) : ''
-  const plainRemoteHttp =
-    effectiveTarget === 'remote' && isInsecureRemoteHttpUrl(brainUrl)
+  const liveBase =
+    effectiveTarget === 'embedded' ? EMBEDDED_URL : committedBrainUrl(draftUrl)
+  const dashboardUrl = effectiveTarget === 'remote' && liveBase ? brainBaseUrl(liveBase) : ''
+  const plainRemoteHttp = effectiveTarget === 'remote' && !!liveBase && isInsecureRemoteHttpUrl(liveBase)
   const partialClients = clients.filter((c) => c.state === 'partial' && isVisible(c.id))
-  // The same three shapes the prompt tells an agent to choose between,
-  // for the person who would rather open the file themselves. Mini removed
-  // the per-client snippets, and with them every manual route — leaving one
-  // path that only works if you have an agent open and it cooperates.
-  const generic = buildGenericSnippet(
-    effectiveTarget === 'embedded' ? EMBEDDED_URL : remoteBrainUrl,
-    effectiveTarget === 'remote' ? connectToken || undefined : undefined,
-    api.platform === 'darwin' ? 'darwin' : api.platform === 'linux' ? 'linux' : 'win32',
-  )
-  const agentPrompt = buildAgentSetupPrompt(
-    effectiveTarget === 'embedded' ? EMBEDDED_URL : remoteBrainUrl,
-    effectiveTarget === 'remote' ? connectToken || undefined : undefined,
-    api.platform === 'darwin' ? 'darwin' : api.platform === 'linux' ? 'linux' : 'win32',
-  )
+  // Built only from a validated address. An invalid draft yields no command
+  // and a disabled copy control; the generators' own refusals are caught so
+  // a one-character field cannot throw out of render.
+  const command =
+    effectiveTarget === 'remote'
+      ? renderConnectCommand({
+          url: draftUrl,
+          token: connectToken || undefined,
+          os: api.platform === 'darwin' ? 'darwin' : api.platform === 'linux' ? 'linux' : 'win32',
+        })
+      : null
+  const agentPrompt = command?.prompt ?? ''
+  const generic = command?.manual ?? null
 
   const checklistDone = {
-    url: effectiveTarget === 'embedded' || !!remoteBrainUrl.trim(),
+    url: effectiveTarget === 'embedded' || !!liveBase,
     token: effectiveTarget === 'embedded' || !!connectToken.trim(),
     copy: copied === 'code' || copied === 'mcp-full' || copied === 'agent-prompt',
     reload: connectedCount > 0,
@@ -600,15 +625,20 @@ export default function Connect() {
           <div className="flex flex-wrap items-center gap-3">
             <Button
               className={isMini ? 'h-12 w-full text-base' : undefined}
+              disabled={!command?.copyEnabled || !agentPrompt}
               onClick={() => {
-                void navigator.clipboard.writeText(agentPrompt)
-                setCopied('agent-prompt')
-                window.setTimeout(() => setCopied(null), 1600)
+                if (!command?.copyEnabled || !agentPrompt) return
+                void copy(agentPrompt, 'agent-prompt', labels.agentPromptCopy)
               }}
             >
               <Copy className="h-4 w-4" />
               {copied === 'agent-prompt' ? labels.agentPromptCopied : labels.agentPromptCopy}
             </Button>
+            {copyError && (
+              <p className="text-[12px] text-rose" role="alert">
+                {labels.copyFailed}
+              </p>
+            )}
             {!isMini && (
               <>
                 <button
@@ -652,7 +682,7 @@ export default function Connect() {
             >
               {showManual ? labels.manualHide : labels.manualShow}
             </button>
-            {showManual && (
+            {showManual && generic && (
               <div className="mt-3 space-y-3">
                 <p className="text-[12px] leading-relaxed text-ink-dim">
                   {labels.manualLead(generic.outerKey)}
@@ -662,12 +692,13 @@ export default function Connect() {
                     <div className="mb-1 flex items-center justify-between gap-3">
                       <span className="text-[12px] text-ink-dim">{labels.manualWhen(v.id)}</span>
                       <button
+                        type="button"
+                        disabled={!command?.copyEnabled}
                         onClick={() => {
-                          void navigator.clipboard.writeText(v.json)
-                          setCopied(`manual-${v.id}`)
-                          window.setTimeout(() => setCopied(null), 1600)
+                          if (!command?.copyEnabled) return
+                          void copy(v.json, `manual-${v.id}`, labels.manualCopy)
                         }}
-                        className="no-drag shrink-0 text-[12px] font-medium text-mint hover:underline"
+                        className="no-drag shrink-0 text-[12px] font-medium text-mint hover:underline disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         {copied === `manual-${v.id}` ? labels.manualCopied : labels.manualCopy}
                       </button>
@@ -836,11 +867,18 @@ export default function Connect() {
             <label className="block">
               <span className="mb-2 block text-[15px] text-ink-dim">{labels.connectAddressLabel}</span>
               <Input
-                value={brainUrl}
-                onChange={(e) => {
-                  if (urlEditable) setRemoteBrainUrl(e.target.value)
+                value={urlEditable ? draftUrl : brainUrl}
+                onFocus={() => {
+                  urlFocused.current = true
                 }}
-                onBlur={() => void refreshSnippetIfPicked()}
+                onChange={(e) => {
+                  if (urlEditable) setDraftUrl(e.target.value)
+                }}
+                onBlur={() => {
+                  urlFocused.current = false
+                  const url = commitDraftUrl()
+                  void refreshSnippetIfPicked(url)
+                }}
                 placeholder={REMOTE_URL_PLACEHOLDER}
                 readOnly={!urlEditable}
                 aria-label={labels.connectAddressLabel}
@@ -925,11 +963,18 @@ export default function Connect() {
           */}
           {!simpleMode && (
           <Input
-            value={brainUrl}
-            onChange={(e) => {
-              if (urlEditable) setRemoteBrainUrl(e.target.value)
+            value={urlEditable ? draftUrl : brainUrl}
+            onFocus={() => {
+              urlFocused.current = true
             }}
-            onBlur={() => void refreshSnippetIfPicked()}
+            onChange={(e) => {
+              if (urlEditable) setDraftUrl(e.target.value)
+            }}
+            onBlur={() => {
+              urlFocused.current = false
+              const url = commitDraftUrl()
+              void refreshSnippetIfPicked(url)
+            }}
             placeholder={effectiveTarget === 'embedded' ? EMBEDDED_URL : REMOTE_URL_PLACEHOLDER}
             className="w-64"
             readOnly={!urlEditable}

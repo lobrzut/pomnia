@@ -21,7 +21,34 @@ import {
   type ClientId,
   type ClientSpec,
 } from './snippet.js'
+import { brainActivityUrl, brainBaseUrl, brainHealthUrl, brainMcpUrl } from './brainTarget.js'
 import { urlsPointAtSameBrain } from './mcpUrl.js'
+
+/**
+ * The URLs a status check actually requests, all from `brainBaseUrl`.
+ *
+ * `/admin` used to survive into the first probe (`/admin/healthz`,
+ * `/admin/mcp`) because this file trimmed a trailing slash and, sometimes,
+ * one `/mcp`, while the snippet generator stripped `/admin` as well.
+ */
+export function brainStatusEndpoints(url: string): {
+  base: string
+  healthz: string
+  stats: string
+  root: string
+  activity: string
+  mcp: string
+} {
+  const base = brainBaseUrl(url)
+  return {
+    base,
+    healthz: brainHealthUrl(url),
+    stats: `${base}/stats`,
+    root: base ? `${base}/` : base,
+    activity: brainActivityUrl(url),
+    mcp: brainMcpUrl(url),
+  }
+}
 
 /**
  * `wired` means the config points at Pomnia — NOT that anything answers there.
@@ -362,24 +389,24 @@ export async function checkAllClients(opts?: CheckClientOptions): Promise<Client
  * /stats (public dashboard endpoint), then root /. Optional Bearer token.
  */
 export async function pingBrain(url: string, token?: string): Promise<BrainPing> {
-  const base = url.replace(/\/+$/, '')
+  const probes = brainStatusEndpoints(url)
   const headers: Record<string, string> = { accept: 'application/json' }
   if (token) headers.Authorization = `Bearer ${token}`
-  for (const probe of ['/healthz', '/stats', '/']) {
+  for (const probe of [probes.healthz, probes.stats, probes.root]) {
     try {
-      const r = await fetch(`${base}${probe}`, { headers, signal: AbortSignal.timeout(5000) })
+      const r = await fetch(probe, { headers, signal: AbortSignal.timeout(5000) })
       let data: Record<string, unknown> | undefined
       try {
         data = (await r.json()) as Record<string, unknown>
       } catch {
         /* non-JSON body is fine for plain /healthz */
       }
-      return { url: base + probe, reachable: r.ok, status: r.status, data }
+      return { url: probe, reachable: r.ok, status: r.status, data }
     } catch (e) {
-      if (probe === '/') return { url: base, reachable: false, error: String(e) }
+      if (probe === probes.root) return { url: probes.base, reachable: false, error: String(e) }
     }
   }
-  return { url: base, reachable: false, error: 'no probe succeeded' }
+  return { url: probes.base, reachable: false, error: 'no probe succeeded' }
 }
 
 /** How long a polled MCP hit stays "recent" on the Brain side (ms). */
@@ -400,14 +427,13 @@ function normalizeMcpActivity(data: unknown): McpActivityResponse | null {
 }
 
 export async function fetchMcpActivity(baseUrl: string, token?: string): Promise<McpActivityResponse | null> {
-  const base = baseUrl.replace(/\/+$/, '').replace(/\/mcp$/, '')
   const headers: Record<string, string> = { accept: 'application/json' }
   if (token) headers.Authorization = `Bearer ${token}`
   // One endpoint. The two that used to follow it were the Python hub's, on
   // its own port, and that hub is retired — so on every failed poll they cost
   // two more 3s timeouts before the caller learned anything, turning a 3s
   // failure into a 9s one on a 1.5s timer.
-  const probes = [`${base}/mcp/activity`]
+  const probes = [brainStatusEndpoints(baseUrl).activity]
   for (const url of probes) {
     try {
       const r = await fetch(url, { headers, signal: AbortSignal.timeout(3_000) })

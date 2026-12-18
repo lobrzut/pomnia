@@ -15,6 +15,7 @@ import { DEFAULT_HANDSHAKE_PHRASE } from '../handshakePhrase.js'
 import type { OS } from '../model.js'
 import { appDataRoot } from '../platform.js'
 import { REFERENCE_PREFIX } from './agentReference.js'
+import { brainBaseUrl } from './brainTarget.js'
 
 /** Local embedded brain-core (forked child, no auth). */
 /** MCP server key agents see in mcp.json (was `brain-rag`). */
@@ -97,14 +98,10 @@ function dirnamePath(os: OS, filePath: string): string {
  * because every client's config comes out of this one generator.
  */
 function trimBase(url: string): string {
-  let base = url.trim().replace(/\/+$/, '')
   // Loop: `…/admin/mcp` is the panel URL plus a helpfully appended `/mcp`, and
-  // that is exactly the combination people arrive with.
-  for (;;) {
-    const stripped = base.replace(/\/(admin|mcp|status)$/i, '').replace(/\/+$/, '')
-    if (stripped === base) return base
-    base = stripped
-  }
+  // that is exactly the combination people arrive with. The loop lives in
+  // brainBaseUrl so this generator, status checks, and the main process agree.
+  return brainBaseUrl(url)
 }
 
 /**

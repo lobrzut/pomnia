@@ -90,7 +90,7 @@ import {
 /** Mini has no brain of its own, so every target it can have is remote. */
 const IS_MINI = import.meta.env?.MAIN_VITE_POMNIA_FLAVOUR === 'mini'
 
-import { brainBaseUrl } from '@core/brain/brainTarget.js'
+import { brainBaseUrl, brainClientsUrl, brainMcpUrl } from '@core/brain/brainTarget.js'
 import { probeTokenRole } from '@core/brain/tokenRole.js'
 import { adoptSettingsPatch, tokenFor as selectToken, type TokenUse } from './brainTokens.js'
 import { DOC_IMPORT_EXTENSIONS, importDocument, isDocImportPath } from './docImport.js'
@@ -596,8 +596,8 @@ async function warnIfRemoteBrainUnusable(): Promise<void> {
   if ((s.brainTarget ?? 'embedded') !== 'remote') return
   const base = s.brainMcpUrl?.trim()
   if (!base) return
-  const root = base.replace(/\/+$/, '').replace(/\/mcp$/, '')
-  const url = `${root}/mcp`
+  const url = brainMcpUrl(base)
+  const root = brainBaseUrl(base)
   // What an agent would send. After adopt that is the minted agent token in
   // the field, not the admin token stored beside it.
   const agent = tokenFor('mcp')
@@ -1830,7 +1830,7 @@ description:
   trustedHandle('brain:healthz', async (_e, url?: string) => {
     const fromCore = brainCore.status().url
     const base = (typeof url === 'string' && url.trim()) || fromCore || 'http://127.0.0.1:7862'
-    return pingBrain(base.replace(/\/+$/, '').replace(/\/mcp$/, ''))
+    return pingBrain(base)
   })
   trustedHandle('brainCore:start', async (_e, ollamaUrl?: string) => {
     const { configured, transport } = await resolveOllamaTransport(ollamaUrl)
@@ -2309,7 +2309,7 @@ description:
         // means the agent connects. On failure we leave the configs alone —
         // yesterday's working block beats today's unverified one — and the
         // status the caller receives still reports the real problem.
-        const probeUrl = `${url.replace(/\/+$/, '').replace(/\/mcp$/, '')}/mcp`
+        const probeUrl = brainMcpUrl(url)
         const probe = await probeMcpUrl(probeUrl, resolvedTarget === 'remote' ? token : undefined)
         if (!probe.speaksMcp) {
           log.warn(
@@ -2629,10 +2629,10 @@ description:
   })
 
   trustedHandle('mcp:seenClients', async (_e, brainUrl: string, token?: string) => {
-    const base = (brainUrl || '').trim().replace(/\/+$/, '').replace(/\/(admin|mcp|status)$/i, '')
+    const base = brainBaseUrl(brainUrl || '')
     if (!base) return { supported: false, clients: [] }
     try {
-      const r = await fetch(`${base}/mcp/clients`, {
+      const r = await fetch(brainClientsUrl(brainUrl), {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         signal: AbortSignal.timeout(6000),
       })
