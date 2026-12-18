@@ -103,6 +103,7 @@ describe('brain/snippet — Cursor remote mcp.json', () => {
     expect(s.agentRuleMarkdown).toContain('MCP `pomnia`')
     expect(s.agentRuleMarkdown).toContain('Also useful (normal weight)')
     expect(s.agentRuleMarkdown).toContain('category "…" is in Pomnia')
+    expect(s.agentRuleMarkdown).toContain('categories "…", "…" are in Pomnia')
     expect(s.agentRuleMarkdown).toContain('list_skills')
     expect(s.agentRuleMarkdown).not.toContain('agent MAY call')
   })

@@ -591,8 +591,9 @@ export interface UiLabels {
   copiedCategory: string
   copiedTextInstead: string
   pickAdd: string
+  pickAddCategory: string
   pickUnavailable: string
-  pickSummary: (skills: number, prompts: number) => string
+  pickSummary: (skills: number, prompts: number, categories: number) => string
   pickCopy: string
   pickClear: string
   skillDeleted: (name: string) => string
@@ -1642,10 +1643,12 @@ const PL_LABELS: UiLabels = {
   copiedCategory: 'Odwołanie — agent wczyta kategorię z Pomni',
   copiedTextInstead: 'Skopiowano treść — paczki bez kategorii serwer nie rozpozna po nazwie',
   pickAdd: 'Dodaj do wspólnego odwołania',
+  pickAddCategory: 'Dodaj kategorię do wspólnego odwołania',
   pickUnavailable: 'Paczka bez kategorii — serwer nie rozpozna jej po nazwie, więc kliknięcie kopiuje treść',
-  pickSummary: (skills, prompts) =>
+  pickSummary: (skills, prompts, categories) =>
     [
       skills ? plCount(skills, 'skill', 'skille', 'skilli') : '',
+      categories ? plCount(categories, 'kategoria', 'kategorie', 'kategorii') : '',
       prompts ? plCount(prompts, 'prompt', 'prompty', 'promptów') : '',
     ]
       .filter(Boolean)
@@ -2761,10 +2764,12 @@ const EN_LABELS: UiLabels = {
   copiedCategory: 'Reference — your agent loads this category from Pomnia',
   copiedTextInstead: 'Copied the text — the server cannot resolve an uncategorised package by name',
   pickAdd: 'Add to one shared reference',
+  pickAddCategory: 'Add this category to the shared reference',
   pickUnavailable: 'Uncategorised package — the server cannot resolve it by name, so a click copies its text',
-  pickSummary: (skills, prompts) =>
+  pickSummary: (skills, prompts, categories) =>
     [
       skills ? `${skills} skill${skills === 1 ? '' : 's'}` : '',
+      categories ? `${categories} ${categories === 1 ? 'category' : 'categories'}` : '',
       prompts ? `${prompts} prompt${prompts === 1 ? '' : 's'}` : '',
     ]
       .filter(Boolean)

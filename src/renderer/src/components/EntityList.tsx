@@ -133,6 +133,7 @@ export function ListRow({
   copyBody,
   picked,
   onTogglePick,
+  pickLabel,
   pickUnavailable,
   onDelete,
   deleteLabel,
@@ -154,8 +155,10 @@ export function ListRow({
   copyBody?: () => Promise<string>
   /** Whether this row is in the shared reference. */
   picked?: boolean
-  /** Shows the pick box. Leave unset for rows that are not skills or prompts. */
+  /** Shows the pick box. Leave unset for rows that are not skills, prompts, or categories. */
   onTogglePick?: () => void
+  /** Tooltip and accessible name for the pick box. Defaults to the skill wording. */
+  pickLabel?: string
   /** Why this row cannot join a reference. Disables the box and says why on hover. */
   pickUnavailable?: string
   onDelete?: () => void
@@ -212,14 +215,14 @@ export function ListRow({
         // and it swallows the click so ticking a box never also copies the row.
         <span
           className="no-drag mt-0.5 shrink-0"
-          title={pickUnavailable ?? labels.pickAdd}
+          title={pickUnavailable ?? pickLabel ?? labels.pickAdd}
           onClick={(e) => e.stopPropagation()}
         >
           <input
             type="checkbox"
             checked={Boolean(picked)}
             disabled={Boolean(pickUnavailable)}
-            aria-label={pickUnavailable ?? labels.pickAdd}
+            aria-label={pickUnavailable ?? pickLabel ?? labels.pickAdd}
             onChange={() => onTogglePick()}
             className="h-3.5 w-3.5 cursor-pointer accent-iris disabled:cursor-not-allowed disabled:opacity-30"
           />
@@ -336,26 +339,28 @@ export function ListRow({
  * The shared reference, while anything is picked.
  *
  * Rendered on all four list pages — Skills and Prompts, desktop and Mini —
- * because the pick is one list across them: mixing a skill with a prompt means
- * starting on one page and finishing on the other. Nothing picked renders
- * nothing; a bar that is always there is a bar people stop seeing.
+ * because the pick is one list across them: mixing a skill with a prompt, or
+ * a category with a skill, means starting on one page and finishing on the
+ * other. Nothing picked renders nothing; a bar that is always there is a bar
+ * people stop seeing.
  */
 export function AgentPickBar() {
   const labels = uiLabels()
   const copy = useCopy()
   const pick = useStore((s) => s.agentPick)
   const clearPick = useStore((s) => s.clearPick)
-  if (pick.skills.length + pick.prompts.length === 0) return null
+  if (pick.skills.length + pick.prompts.length + pick.categories.length === 0) return null
 
   const reference = referenceForAgent({
     skills: pick.skills.map((s) => s.call),
     prompts: pick.prompts,
+    categories: pick.categories.map((c) => c.name),
   })
   return (
     <GlassCard className="mb-3 flex w-full min-w-0 shrink-0 flex-wrap items-center gap-2 px-3 py-2">
       <div className="min-w-0 flex-1 basis-48">
         <p className="text-xs font-semibold text-ink">
-          {labels.pickSummary(pick.skills.length, pick.prompts.length)}
+          {labels.pickSummary(pick.skills.length, pick.prompts.length, pick.categories.length)}
         </p>
         <p className="truncate font-mono text-[10px] text-ink-faint">{reference.split('\n')[0]}</p>
       </div>

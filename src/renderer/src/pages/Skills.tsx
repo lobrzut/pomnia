@@ -110,6 +110,8 @@ export default function Skills() {
   const [imported, setImported] = useState<LocalSkillEntry[]>([])
   const [openCategory, setOpenCategory] = useState<string | null>(null)
   const toast = useStore((st) => st.toast)
+  const pickedCategories = useStore((s) => s.agentPick.categories)
+  const togglePickCategory = useStore((s) => s.togglePickCategory)
   const editor = useEditableFile<LocalSkillEntry>({
     read: (s) => api.skillsRead(s.path),
     write: (s, text) => api.skillsWrite(s.path, text),
@@ -233,6 +235,9 @@ export default function Skills() {
                           ? async () => ({ text: pointer, detail: labels.copiedCategory })
                           : undefined
                       }
+                      picked={pickedCategories.some((p) => p.name === g.category)}
+                      onTogglePick={pointer ? () => togglePickCategory(g.category) : undefined}
+                      pickLabel={labels.pickAddCategory}
                     />
                   )
                 })}

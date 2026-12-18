@@ -73,15 +73,20 @@ export interface PromptToName {
  *
  * When two picked prompts both take `temat`, each line says whose it is.
  * "temat:" twice would leave the agent guessing which value goes where.
+ *
+ * A picked category stays on that same line, after the skill and prompt
+ * groups. The sentence names the folder and the `list_skills` call. The
+ * skills inside the folder are not pasted.
  */
 export function referenceForAgent(pick: {
   skills: readonly string[]
   prompts: readonly PromptToName[]
+  /** Cli category folders. `(uncategorised)` and blanks are dropped. */
+  categories?: readonly string[]
 }): string {
   const groups: string[] = []
   if (pick.skills.length) groups.push(`get_skill ${pick.skills.join(', ')}`)
   if (pick.prompts.length) groups.push(`get_prompt ${pick.prompts.map((p) => p.name).join(', ')}`)
-  if (!groups.length) return ''
 
   const uses = new Map<string, number>()
   for (const p of pick.prompts) {
@@ -94,7 +99,13 @@ export function referenceForAgent(pick: {
     }
   }
 
-  return [`${REFERENCE_PREFIX} ${groups.join('; ')}`, ...slots].join('\n') + '\n'
+  const cat = categoryClause(categoryNames(pick.categories ?? []), groups.length > 0)
+  if (!groups.length && !cat) return ''
+
+  const head = groups.length
+    ? `${REFERENCE_PREFIX} ${groups.join('; ')}${cat ? `. ${cat}` : ''}`
+    : `${REFERENCE_PREFIX} ${cat}`
+  return [head, ...slots].join('\n') + '\n'
 }
 
 /**
@@ -118,12 +129,42 @@ export const UNCATEGORISED_CATEGORY = '(uncategorised)'
  *
  *     Pomnia MCP: category "cyber-mukul" is in Pomnia. Call list_skills { category: "cyber-mukul" }, then get_skill for each skill you need.
  */
+/**
+ * Folder names `list_skills` can open, in the order given, without blanks,
+ * the uncategorised sentinel, or a second copy of a name already listed.
+ */
+export function categoryNames(categories: readonly string[]): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const raw of categories) {
+    const name = raw.trim()
+    if (!name || name === UNCATEGORISED_CATEGORY || seen.has(name)) continue
+    seen.add(name)
+    out.push(name)
+  }
+  return out
+}
+
+/**
+ * The sentence after `Pomnia MCP:`, or after a period when skills or prompts
+ * already occupy the start of the line. One category keeps the singular
+ * spelling `referenceForCategory` has always used.
+ */
+function categoryClause(names: readonly string[], afterSentence: boolean): string {
+  if (!names.length) return ''
+  const calls = names.map((n) => `list_skills { category: ${JSON.stringify(n)} }`).join(', ')
+  const tail = `Call ${calls}, then get_skill for each skill you need.`
+  if (names.length === 1) {
+    const quoted = JSON.stringify(names[0])
+    const word = afterSentence ? 'Category' : 'category'
+    return `${word} ${quoted} is in Pomnia. ${tail}`
+  }
+  const listed = names.map((n) => JSON.stringify(n)).join(', ')
+  const word = afterSentence ? 'Categories' : 'categories'
+  return `${word} ${listed} are in Pomnia. ${tail}`
+}
+
 export function referenceForCategory(category: string): string {
-  const name = category.trim()
-  if (!name || name === UNCATEGORISED_CATEGORY) return ''
-  const quoted = JSON.stringify(name)
-  return (
-    `${REFERENCE_PREFIX} category ${quoted} is in Pomnia. ` +
-    `Call list_skills { category: ${quoted} }, then get_skill for each skill you need.\n`
-  )
+  const clause = categoryClause(categoryNames([category]), false)
+  return clause ? `${REFERENCE_PREFIX} ${clause}\n` : ''
 }

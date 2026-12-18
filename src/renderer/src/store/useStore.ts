@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Pomnia
 import { create } from 'zustand'
+import { UNCATEGORISED_CATEGORY } from '@core/brain/agentReference'
 import { resolveConnectToken } from '@core/brain/tokenPrecedence'
 import { assessDistillPreflight } from '@core/brain/distillPreflight'
 import { VRAM_PROFILES, defaultChatModel } from '@core/brain/profiles'
@@ -237,6 +238,11 @@ export interface PickedSkill {
   call: string
 }
 
+/** A cli category folder picked into the same reference as skills and prompts. */
+export interface PickedCategory {
+  name: string
+}
+
 /** A prompt picked into the reference line, with the arguments its line has to offer. */
 export interface PickedPrompt {
   name: string
@@ -389,9 +395,10 @@ interface State {
    * started on Skills has to still be there on Prompts. Not persisted — a
    * half-built reference left over from yesterday is a trap, not a convenience.
    */
-  agentPick: { skills: PickedSkill[]; prompts: PickedPrompt[] }
+  agentPick: { skills: PickedSkill[]; prompts: PickedPrompt[]; categories: PickedCategory[] }
   togglePickSkill: (skill: PickedSkill) => void
   togglePickPrompt: (prompt: PickedPrompt) => void
+  togglePickCategory: (category: string) => void
   clearPick: () => void
 
   toasts: Toast[]
@@ -1064,7 +1071,7 @@ export const useStore = create<State>((set, get) => ({
     void api.brainRunCancel()
   },
 
-  agentPick: { skills: [], prompts: [] },
+  agentPick: { skills: [], prompts: [], categories: [] },
   togglePickSkill: (skill) =>
     set((s) => {
       const has = s.agentPick.skills.some((x) => x.key === skill.key)
@@ -1081,7 +1088,17 @@ export const useStore = create<State>((set, get) => ({
         : [...s.agentPick.prompts, prompt]
       return { agentPick: { ...s.agentPick, prompts } }
     }),
-  clearPick: () => set({ agentPick: { skills: [], prompts: [] } }),
+  togglePickCategory: (category) =>
+    set((s) => {
+      const name = category.trim()
+      if (!name || name === UNCATEGORISED_CATEGORY) return s
+      const has = s.agentPick.categories.some((x) => x.name === name)
+      const categories = has
+        ? s.agentPick.categories.filter((x) => x.name !== name)
+        : [...s.agentPick.categories, { name }]
+      return { agentPick: { ...s.agentPick, categories } }
+    }),
+  clearPick: () => set({ agentPick: { skills: [], prompts: [], categories: [] } }),
 
   toasts: [],
   toast: (t) => {

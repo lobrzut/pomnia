@@ -155,7 +155,9 @@ export default function MiniSkills() {
 
   const dirty = open !== null && text !== original
   const pickedSkills = useStore((s) => s.agentPick.skills)
+  const pickedCategories = useStore((s) => s.agentPick.categories)
   const togglePickSkill = useStore((s) => s.togglePickSkill)
+  const togglePickCategory = useStore((s) => s.togglePickCategory)
   const narrowed = category !== null || query.trim().length >= 2
 
   /** Defined here rather than at module scope: it closes over openSkill and remove. */
@@ -307,6 +309,9 @@ export default function MiniSkills() {
                           ? async () => ({ text: pointer, detail: labels.copiedCategory })
                           : undefined
                       }
+                      picked={pickedCategories.some((p) => p.name === c.category)}
+                      onTogglePick={pointer ? () => togglePickCategory(c.category) : undefined}
+                      pickLabel={labels.pickAddCategory}
                     />
                   )
                 })}

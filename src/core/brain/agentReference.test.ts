@@ -120,3 +120,52 @@ describe('referenceForCategory', () => {
     expect(referenceForCategory('  (uncategorised)  ')).toBe('')
   })
 })
+
+describe('referenceForAgent categories', () => {
+  it('names two categories in one pointer and tells the agent to list each', () => {
+    expect(referenceForAgent({ skills: [], prompts: [], categories: ['cyber-mukul', 'strategy'] })).toBe(
+      'Pomnia MCP: categories "cyber-mukul", "strategy" are in Pomnia. Call list_skills { category: "cyber-mukul" }, list_skills { category: "strategy" }, then get_skill for each skill you need.\n',
+    )
+  })
+
+  it('mixes one skill with two categories on the same line', () => {
+    expect(
+      referenceForAgent({
+        skills: ['build-our-way'],
+        prompts: [],
+        categories: ['cyber-mukul', 'strategy'],
+      }),
+    ).toBe(
+      'Pomnia MCP: get_skill build-our-way. Categories "cyber-mukul", "strategy" are in Pomnia. Call list_skills { category: "cyber-mukul" }, list_skills { category: "strategy" }, then get_skill for each skill you need.\n',
+    )
+  })
+
+  it('drops the uncategorised sentinel and a repeated name', () => {
+    expect(
+      referenceForAgent({
+        skills: [],
+        prompts: [],
+        categories: ['(uncategorised)', '  ', 'strategy', 'strategy'],
+      }),
+    ).toBe(referenceForCategory('strategy'))
+  })
+
+  it('stays a pointer with no token when categories are mixed in', () => {
+    const out = referenceForAgent({
+      skills: ['build-our-way'],
+      prompts: [{ name: 'oszczedny-kod', arguments: [{ name: 'zadanie', required: true }] }],
+      categories: ['trading'],
+    })
+    expect(out).toBe(
+      'Pomnia MCP: get_skill build-our-way; get_prompt oszczedny-kod. Category "trading" is in Pomnia. Call list_skills { category: "trading" }, then get_skill for each skill you need.\nzadanie: \n',
+    )
+    expect(out).not.toMatch(/Bearer|btk_|token/i)
+    expect(out).not.toContain('SKILL.md')
+  })
+
+  it('leaves a skill-only reference unchanged when no category is picked', () => {
+    expect(referenceForAgent({ skills: ['build-our-way'], prompts: [], categories: [] })).toBe(
+      'Pomnia MCP: get_skill build-our-way\n',
+    )
+  })
+})
