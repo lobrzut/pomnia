@@ -22,10 +22,14 @@ import { runListSkills, runGetSkill } from './skills.js'
 
 let root: string
 
-function skill(rel: string, name: string, description: string): void {
-  const dir = join(root, rel)
+function skillAt(rootDir: string, rel: string, name: string, description: string): void {
+  const dir = join(rootDir, rel)
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'SKILL.md'), `---\nname: ${name}\ndescription: ${description}\n---\n\nbody of ${name}\n`)
+}
+
+function skill(rel: string, name: string, description: string): void {
+  skillAt(root, rel, name, description)
 }
 
 beforeAll(() => {
@@ -65,6 +69,30 @@ describe('cli layouts', () => {
     )
     expect(cats).toEqual({ cyber: 2, '(uncategorised)': 1, trading: 1 })
     expect(r.cli.count).toBe(4)
+  })
+
+  it('opens the uncategorised sentinel onto the flat package only', () => {
+    // One flat package and one filed package, which is the shape that used to
+    // show a count of 1 and then an empty list: the summary wrote
+    // `(uncategorised)` and the filter compared a missing category to ''.
+    const one = mkdtempSync(join(tmpdir(), 'pomnia-skills-uncat-'))
+    try {
+      skillAt(one, 'cli/flat-pkg', 'flat-pkg', 'sits in cli/')
+      skillAt(one, 'cli/cyber/filed-pkg', 'filed-pkg', 'sits in a folder')
+      const summary = JSON.parse(runListSkills({ scope: 'cli' }, { skillsRoot: one }))
+      const uncat = summary.cli.categories.find(
+        (c: { category: string }) => c.category === '(uncategorised)',
+      )
+      expect(uncat).toEqual({ category: '(uncategorised)', count: 1 })
+      const opened = JSON.parse(runListSkills({ category: uncat.category, limit: 200 }, { skillsRoot: one }))
+      expect(opened.total).toBe(1)
+      expect(opened.skills.map((s: { name: string; category?: string }) => s.name)).toEqual(['flat-pkg'])
+      expect(opened.skills[0].category).toBeUndefined()
+      const filed = JSON.parse(runListSkills({ category: 'cyber' }, { skillsRoot: one }))
+      expect(filed.skills.map((s: { name: string }) => s.name)).toEqual(['filed-pkg'])
+    } finally {
+      rmSync(one, { recursive: true, force: true })
+    }
   })
 
   it('never walks into a backup copy', () => {

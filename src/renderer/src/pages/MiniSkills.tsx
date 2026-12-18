@@ -13,23 +13,41 @@
  * are 1259 skills, because backups belong in a replication manifest by design.
  * It now asks `/admin/skills`, which answers the question actually being asked.
  *
+ * A category past 200 skills comes back with `nextOffset`. The next page is a
+ * click, not a loop. Refresh, save, and delete all reload the summary and the
+ * list that is actually open; a reply for a list the user has already left
+ * is dropped.
+ *
  * This page does not create a skill by name. A package is created through
  * its own door, which refuses a directory that already exists, and an edit
  * only writes a file that is already there — so there is no empty-template
  * overwrite of the kind the prompt library had.
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, ChevronLeft, RefreshCw, Search } from 'lucide-react'
 
-import type { RemoteSkillRow, RemoteSkillsSummary } from '@core/brain/remoteSkills'
+import type { RemoteSkillRow } from '@core/brain/remoteSkills'
+import { referenceForAgent, referenceForCategory, skillCallName } from '@core/brain/agentReference'
+import {
+  categoryLabel,
+  fulfillSkillsPage,
+  initialSkillsView,
+  listScope,
+  refreshEnabled,
+  refreshSkillsView,
+  showMoreSkills,
+  showResultsSpinner,
+  syncSkillsFilter,
+  type SkillsSource,
+  type SkillsView,
+} from '@core/brain/miniSkillsBrowse'
 
 import { Button, GlassCard, Spinner } from '../components/ui'
 import { AgentPickBar, ListRow, ListSection } from '../components/EntityList'
 import { MarkdownEditor } from '../components/MarkdownEditor'
 import { api } from '../lib/api'
 import { skillForAgent } from '../lib/copyForAgent'
-import { referenceForAgent, referenceForCategory, skillCallName } from '@core/brain/agentReference'
 import { uiLabels } from '../lib/labels'
 import { useRemoteDocument } from '../lib/useRemoteDocument'
 import { useStore } from '../store/useStore'
@@ -39,12 +57,33 @@ export default function MiniSkills() {
   const toast = useStore((s) => s.toast)
   const setRoute = useStore((s) => s.setRoute)
 
-  const [summary, setSummary] = useState<RemoteSkillsSummary | null>(null)
-  const [error, setError] = useState<{ code: string; detail: string } | null>(null)
+  const session = useRef<SkillsView>(initialSkillsView())
+  const [view, setView] = useState(session.current)
+  const commit = useCallback((next: SkillsView) => {
+    session.current = next
+    setView(next)
+  }, [])
+  const source = useRef<SkillsSource>({
+    summary: () => api.skillsRemoteList(),
+    page: (opts) => api.skillsRemoteListIn(opts),
+  })
+
   const [category, setCategory] = useState<string | null>(null)
   const [query, setQuery] = useState('')
-  const [rows, setRows] = useState<{ rows: RemoteSkillRow[]; total: number } | null>(null)
-  const [loading, setLoading] = useState(false)
+  const categoryRef = useRef(category)
+  const queryRef = useRef(query)
+  categoryRef.current = category
+  queryRef.current = query
+  const scope = { category, query }
+
+  const refreshActive = useCallback(() => {
+    return refreshSkillsView(
+      session,
+      source.current,
+      { category: categoryRef.current, query: queryRef.current },
+      commit,
+    )
+  }, [commit])
 
   const editor = useRemoteDocument<RemoteSkillRow>({
     read: async (skill) => {
@@ -59,64 +98,42 @@ export default function MiniSkills() {
     },
     savedTitle: (skill, unchanged) =>
       unchanged ? labels.skillsSavedUnchanged : labels.skillsSaved(skill.name),
+    onSaved: () => {
+      void refreshActive()
+    },
   })
   const open = editor.doc
 
-  const loadSummary = useCallback(async () => {
-    setLoading(true)
-    try {
-      const r = await api.skillsRemoteList()
-      if ('error' in r) {
-        setError({ code: r.error, detail: r.detail })
-        setSummary(null)
-      } else {
-        setError(null)
-        setSummary(r)
-      }
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
   useEffect(() => {
-    void loadSummary()
-  }, [loadSummary])
+    void refreshActive()
+  }, [refreshActive])
 
   // Narrowing is a server round-trip, so it waits for the typing to settle
   // rather than firing per keystroke against a thousand-entry catalogue.
+  // Clearing the box retires that round-trip immediately: the reply is not
+  // allowed to turn the spinner back on after the box is already empty.
   useEffect(() => {
-    const q = query.trim()
-    if (!category && q.length < 2) {
-      setRows(null)
-      return
-    }
+    const decision = syncSkillsFilter(session, { category, query }, commit)
+    if (decision.mode === 'clear') return
+    const generation = decision.generation
     let cancelled = false
     const timer = setTimeout(() => {
-      void (async () => {
-        setLoading(true)
-        try {
-          const r = await api.skillsRemoteListIn({
-            category: category ?? undefined,
-            query: q || undefined,
-          })
-          if (cancelled) return
-          if ('error' in r) {
-            setError({ code: r.error, detail: r.detail })
-            setRows({ rows: [], total: 0 })
-          } else {
-            setError(null)
-            setRows({ rows: r.rows, total: r.total })
-          }
-        } finally {
-          if (!cancelled) setLoading(false)
-        }
-      })()
+      if (cancelled) return
+      void fulfillSkillsPage(
+        session,
+        source.current,
+        { category, query },
+        commit,
+        generation,
+        0,
+        'replace',
+      )
     }, 250)
     return () => {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [category, query])
+  }, [category, query, commit])
 
   async function remove(s: RemoteSkillRow) {
     const r = await api.skillsRemoteDelete(s.path)
@@ -126,22 +143,18 @@ export default function MiniSkills() {
     }
     toast({ kind: 'success', title: labels.skillDeleted(s.name) })
     editor.closeIf((current) => current.path === s.path)
-    // Either view can be showing this row, so both are refreshed.
-    void loadSummary()
-    if (category || query.trim().length >= 2) {
-      const again = await api.skillsRemoteListIn({
-        category: category ?? undefined,
-        query: query.trim() || undefined,
-      })
-      if (!('error' in again)) setRows({ rows: again.rows, total: again.total })
-    }
+    await refreshActive()
   }
 
   const pickedSkills = useStore((s) => s.agentPick.skills)
   const pickedCategories = useStore((s) => s.agentPick.categories)
   const togglePickSkill = useStore((s) => s.togglePickSkill)
   const togglePickCategory = useStore((s) => s.togglePickCategory)
-  const narrowed = category !== null || query.trim().length >= 2
+  const narrowed = listScope(scope) !== null
+  const rows = view.rows
+  const summary = view.summary
+  const error = view.error
+  const refreshBusy = !refreshEnabled(view)
 
   /** Defined here rather than at module scope: it closes over editor.open and remove. */
   const SkillRow = ({ skill }: { skill: RemoteSkillRow }) => {
@@ -184,8 +197,8 @@ export default function MiniSkills() {
         <div className="min-w-0 flex-1 basis-40">
           <h1 className="text-[26px] font-bold tracking-tight text-grad">{labels.skillsTitle}</h1>
         </div>
-        <Button variant="soft" className="shrink-0" onClick={() => void loadSummary()} disabled={loading}>
-          {loading ? <Spinner className="h-3.5 w-3.5" /> : <RefreshCw className="h-3.5 w-3.5" />}
+        <Button variant="soft" className="shrink-0" onClick={() => void refreshActive()} disabled={refreshBusy}>
+          {refreshBusy ? <Spinner className="h-3.5 w-3.5" /> : <RefreshCw className="h-3.5 w-3.5" />}
           {labels.skillsRefresh}
         </Button>
       </div>
@@ -242,20 +255,39 @@ export default function MiniSkills() {
           </div>
 
           {narrowed ? (
-            rows === null ? (
+            showResultsSpinner(view, scope) ? (
               <GlassCard className="shrink-0 p-5">
                 <Spinner className="h-4 w-4" />
               </GlassCard>
             ) : (
               <div className="min-h-0 flex-1 overflow-y-auto">
                 <ListSection
-                  title={category ? labels.skillsCategorySection(category) : labels.skillsPacksHeading}
-                  count={rows.total}
+                  title={
+                    category
+                      ? labels.skillsCategorySection(categoryLabel(category, labels.skillsUncategorised))
+                      : labels.skillsPacksHeading
+                  }
+                  count={rows?.total}
                   empty={labels.skillsNoMatch}
                 >
-                  {rows.rows.map((s) => (
+                  {rows?.rows.map((s) => (
                     <SkillRow key={s.path} skill={s} />
                   ))}
+                  {rows && rows.nextOffset !== undefined && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/5 px-4 py-3">
+                      <p className="text-[12px] text-ink-dim">
+                        {labels.skillsShowing(rows.rows.length, rows.total)}
+                      </p>
+                      <Button
+                        variant="soft"
+                        disabled={view.flight.resultsLoading}
+                        onClick={() => void showMoreSkills(session, source.current, scope, commit)}
+                      >
+                        {view.flight.resultsLoading ? <Spinner className="h-3.5 w-3.5" /> : null}
+                        {labels.skillsShowMore}
+                      </Button>
+                    </div>
+                  )}
                 </ListSection>
               </div>
             )
@@ -278,14 +310,18 @@ export default function MiniSkills() {
               {/* Categories are navigation, not files: the row opens the
                   folder. Copy hands the agent a pointer to that folder in
                   Pomnia. There is nothing to delete — removing a category
-                  would mean removing every skill inside it. */}
+                  would mean removing every skill inside it.
+                  `(uncategorised)` is not a folder. referenceForCategory
+                  returns nothing for it, and that is what hides the checkbox
+                  and "Kopiuj kategorię". The title is translated; the value
+                  opened is still the sentinel the summary counted. */}
               <ListSection title={labels.skillsPacksHeading} count={summary.cliCount}>
                 {summary.categories.map((c) => {
                   const pointer = referenceForCategory(c.category)
                   return (
                     <ListRow
                       key={c.category}
-                      title={c.category}
+                      title={categoryLabel(c.category, labels.skillsUncategorised)}
                       subtitle={labels.skillsCategoryCount(c.count)}
                       onOpen={() => setCategory(c.category)}
                       copyText={

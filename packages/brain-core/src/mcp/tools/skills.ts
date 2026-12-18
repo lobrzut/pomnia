@@ -279,10 +279,20 @@ function wire(s: SkillMeta): Record<string, unknown> {
 
 const UNCATEGORISED = '(uncategorised)'
 
+/**
+ * The folder a cli package is counted under, and the folder a filter must
+ * open. A flat package has no folder. Summary and filter share this key:
+ * counting those packages as `(uncategorised)` and then comparing a missing
+ * category to `''` showed a count of 1 and an empty list.
+ */
+function categoryKey(skill: SkillMeta): string {
+  return skill.category ?? UNCATEGORISED
+}
+
 function categoryCounts(cli: SkillMeta[]): { category: string; count: number }[] {
   const counts = new Map<string, number>()
   for (const s of cli) {
-    const key = s.category ?? UNCATEGORISED
+    const key = categoryKey(s)
     counts.set(key, (counts.get(key) ?? 0) + 1)
   }
   return [...counts.entries()]
@@ -314,7 +324,7 @@ export function runListSkills(args: unknown, deps: SkillsDeps): string {
     const offset = parseNum(args, 'offset', 0)
     const cat = category.toLowerCase()
     const pool = [...(category ? [] : own), ...cli].filter((s) => {
-      if (cat && (s.kind !== 'cli' || (s.category ?? '').toLowerCase() !== cat)) return false
+      if (cat && (s.kind !== 'cli' || categoryKey(s).toLowerCase() !== cat)) return false
       if (!query) return true
       return `${s.name} ${s.description ?? ''}`.toLowerCase().includes(query)
     })

@@ -8,6 +8,14 @@ describe('uiLabels', () => {
     invalidateUiLabelsCache()
   })
 
+  it('names the skills pager in Polish and English', () => {
+    expect(uiLabels().skillsShowMore).toBe('Pokaż więcej')
+    setUiLocaleCache('en')
+    invalidateUiLabelsCache()
+    expect(uiLabels().skillsShowMore).toBe('Show more')
+    expect(uiLabels().skillsUncategorised).toBe('uncategorised')
+  })
+
   it('returns Polish labels regardless of simple mode flag', () => {
     const simple = uiLabels(true)
     const advanced = uiLabels(false)

@@ -73,6 +73,15 @@ export function isSafePromptName(name: string): boolean {
   return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(name) && !name.endsWith('.md') && !name.includes('..')
 }
 
+/**
+ * How many rows Mini asks for per click.
+ *
+ * brain-core refuses a limit above 200, so this is the whole page the server
+ * will send. The window asks for the next page itself; nothing here walks the
+ * rest of the catalogue.
+ */
+export const REMOTE_SKILLS_PAGE_LIMIT = 200
+
 /** Where a skill's file sits, given the shape the server reported. */
 export function skillPath(row: { kind: 'own' | 'cli'; name: string; category?: string }): string {
   if (row.kind === 'own') return `brain/${row.name}.md`
