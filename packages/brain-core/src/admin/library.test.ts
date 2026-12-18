@@ -1,10 +1,12 @@
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, existsSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import {
+  createPrompt,
   createSkillPackage,
   deletePrompt,
   deleteSkill,
@@ -16,6 +18,10 @@ import {
   writePrompt,
   writeSkill,
 } from './library.js'
+
+function sha256(bytes: Buffer): string {
+  return createHash('sha256').update(bytes).digest('hex')
+}
 
 let vault: string
 let skills: string
@@ -217,24 +223,78 @@ describe('prompts', () => {
     expect(readPrompt(vault, 'zglos-blad')).toMatchObject({ content: expect.stringContaining('{{objaw}}') })
   })
 
+  it('updates an existing prompt and does not claim to have created it', () => {
+    const r = writePrompt(vault, 'zglos-blad', '---\ndescription: n\n---\nnowa\n')
+    expect(r).toMatchObject({ name: 'zglos-blad', created: false, unchanged: false })
+    expect(readPrompt(vault, 'zglos-blad')).toMatchObject({ content: expect.stringContaining('nowa') })
+  })
+
+  it('will not create a prompt that does not exist', () => {
+    expect(writePrompt(vault, 'brand-new', 'x\n')).toMatchObject({ error: 'not-found' })
+    expect(existsSync(join(vault, 'prompts', 'brand-new.md'))).toBe(false)
+  })
+
+  it('refuses a name that would escape the prompts directory', () => {
+    expect(writePrompt(vault, '../USER', 'x')).toMatchObject({ error: 'bad-path' })
+    expect(createPrompt(vault, '../USER', 'x')).toMatchObject({ error: 'bad-path' })
+    expect(existsSync(join(vault, 'USER.md'))).toBe(false)
+  })
+})
+
+describe('createPrompt — the door that may create', () => {
+  const template = '---\ndescription: \n---\n'
+
   it('creates a prompt, and says so', () => {
-    const r = writePrompt(vault, 'nowy', '---\ndescription: n\n---\nbody\n')
-    expect(r).toMatchObject({ created: true, unchanged: false })
+    const r = createPrompt(vault, 'nowy', '---\ndescription: n\n---\nbody\n')
+    expect(r).toMatchObject({ created: true, name: 'nowy' })
     expect(listPrompts(vault).map((p) => p.name)).toEqual(['nowy', 'zglos-blad'])
   })
 
   it('creates the directory when the library is empty', () => {
     const empty = mkdtempSync(join(tmpdir(), 'pomnia-empty-'))
     try {
-      expect(writePrompt(empty, 'first', 'body\n')).toMatchObject({ created: true })
+      expect(createPrompt(empty, 'first', 'body\n')).toMatchObject({ created: true })
       expect(listPrompts(empty)).toHaveLength(1)
     } finally {
       rmSync(empty, { recursive: true, force: true })
     }
   })
 
-  it('refuses a name that would escape the prompts directory', () => {
-    expect(writePrompt(vault, '../USER', 'x')).toMatchObject({ error: 'bad-path' })
+  it('refuses a second create and leaves the stored bytes and their hash untouched', () => {
+    // The bug: "add" sent the empty template through the edit write, so typing
+    // an existing name replaced the prompt and the UI still said it was created.
+    const original = '---\ndescription: kept\n---\nDo not lose this.\n'
+    expect(createPrompt(vault, 'kept', original)).toMatchObject({ created: true })
+    const file = join(vault, 'prompts', 'kept.md')
+    const before = readFileSync(file)
+    const beforeHash = sha256(before)
+    const beforeMtime = statSync(file).mtimeMs
+
+    const again = createPrompt(vault, 'kept', template)
+    expect(again).toMatchObject({ error: 'conflict', detail: 'already exists: kept' })
+
+    const after = readFileSync(file)
+    expect(after.equals(before)).toBe(true)
+    expect(after.toString('utf8')).toBe(original)
+    expect(sha256(after)).toBe(beforeHash)
+    expect(statSync(file).mtimeMs).toBe(beforeMtime)
+    expect(readFileSync(file, 'utf8')).not.toBe(template)
+  })
+
+  it('still lets an edit change the prompt after a refused create', () => {
+    const original = '---\ndescription: kept\n---\nfirst\n'
+    createPrompt(vault, 'kept', original)
+    expect(createPrompt(vault, 'kept', template)).toMatchObject({ error: 'conflict' })
+    const edited = writePrompt(vault, 'kept', '---\ndescription: kept\n---\nedited\n')
+    expect(edited).toMatchObject({ created: false, unchanged: false })
+    expect(readFileSync(join(vault, 'prompts', 'kept.md'), 'utf8')).toContain('edited')
+  })
+
+  it('does not leave a file behind when the body is too large or the name is illegal', () => {
+    const huge = 'x'.repeat(1024 * 1024 + 1)
+    expect(createPrompt(vault, 'huge', huge)).toMatchObject({ error: 'too-large' })
+    expect(existsSync(join(vault, 'prompts', 'huge.md'))).toBe(false)
+    expect(createPrompt(vault, '../USER', 'x')).toMatchObject({ error: 'bad-path' })
     expect(existsSync(join(vault, 'USER.md'))).toBe(false)
   })
 })

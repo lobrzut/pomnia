@@ -11,7 +11,11 @@
  * Mini is deliberately not folded in here. Its API answers with a different
  * error shape (`{ error, detail }` rather than `{ ok, error }`) and reports an
  * `unchanged` save the server detected, and a hook that spoke both would hide
- * more than the lines it saved.
+ * more than the lines it saved. Mini also shows the editor before the read
+ * returns, so a late response can put document A's body into document B.
+ * That guard lives in `useRemoteDocument` — putting it here would either
+ * pull Mini into this hook or leave Mini unprotected. Desktop opens the
+ * editor only after the read has returned.
  */
 
 import { useState } from 'react'

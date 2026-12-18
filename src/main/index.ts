@@ -74,6 +74,7 @@ import { pushStagedNotes } from '@core/brain/miniIngest.js'
 import { estimateSeconds, recordUpload } from '@core/brain/uploadEstimate.js'
 import { clearStaging, ingestFiles, stagedCount, stagedStats, stagingRoot } from './miniIngest.js'
 import {
+  createRemotePrompt,
   createRemoteSkill,
   deleteRemotePrompt,
   deleteRemoteSkill,
@@ -2538,6 +2539,11 @@ description:
   trustedHandle('prompts:remoteWrite', async (_e, name: string, content: string) => {
     const a = skillsAuth()
     return writeRemotePrompt(String(name ?? ''), String(content ?? ''), a.url, a.token)
+  })
+
+  trustedHandle('prompts:remoteCreate', async (_e, name: string, content: string) => {
+    const a = skillsAuth()
+    return createRemotePrompt(String(name ?? ''), String(content ?? ''), a.url, a.token)
   })
 
   trustedHandle('mini:ingestState', async () => {

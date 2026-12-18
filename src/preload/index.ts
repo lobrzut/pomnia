@@ -166,6 +166,8 @@ const bridge = {
   promptsRemoteRead: (name: string) => ipcRenderer.invoke('prompts:remoteRead', name),
   promptsRemoteWrite: (name: string, content: string) =>
     ipcRenderer.invoke('prompts:remoteWrite', name, content),
+  promptsRemoteCreate: (name: string, content: string) =>
+    ipcRenderer.invoke('prompts:remoteCreate', name, content),
   miniIngestState: () => ipcRenderer.invoke('mini:ingestState'),
   miniIngestPick: () => ipcRenderer.invoke('mini:ingestPick'),
   miniIngestFiles: (

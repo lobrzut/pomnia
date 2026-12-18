@@ -1220,7 +1220,11 @@ export async function createBrainServer(
         // A whole book package is many files at once, so it gets more room than
         // a single-document save.
         if (path === '/admin/skills/create') return 16 * 1024 * 1024
-        return path === '/admin/skills/write' || path === '/admin/prompts/write'
+        return (
+          path === '/admin/skills/write' ||
+          path === '/admin/prompts/write' ||
+          path === '/admin/prompts/create'
+        )
           ? 2 * 1024 * 1024
           : 64 * 1024
       }

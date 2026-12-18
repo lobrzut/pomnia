@@ -12,9 +12,14 @@
  * took 59.6 seconds, returned 2.8 MB, and reported 8044 entries where there
  * are 1259 skills, because backups belong in a replication manifest by design.
  * It now asks `/admin/skills`, which answers the question actually being asked.
+ *
+ * This page does not create a skill by name. A package is created through
+ * its own door, which refuses a directory that already exists, and an edit
+ * only writes a file that is already there — so there is no empty-template
+ * overwrite of the kind the prompt library had.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { BookOpen, ChevronLeft, RefreshCw, Search } from 'lucide-react'
 
 import type { RemoteSkillRow, RemoteSkillsSummary } from '@core/brain/remoteSkills'
@@ -26,6 +31,7 @@ import { api } from '../lib/api'
 import { skillForAgent } from '../lib/copyForAgent'
 import { referenceForAgent, referenceForCategory, skillCallName } from '@core/brain/agentReference'
 import { uiLabels } from '../lib/labels'
+import { useRemoteDocument } from '../lib/useRemoteDocument'
 import { useStore } from '../store/useStore'
 
 export default function MiniSkills() {
@@ -38,11 +44,23 @@ export default function MiniSkills() {
   const [category, setCategory] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<{ rows: RemoteSkillRow[]; total: number } | null>(null)
-  const [open, setOpen] = useState<RemoteSkillRow | null>(null)
-  const [text, setText] = useState('')
-  const [original, setOriginal] = useState('')
   const [loading, setLoading] = useState(false)
-  const [saving, setSaving] = useState(false)
+
+  const editor = useRemoteDocument<RemoteSkillRow>({
+    read: async (skill) => {
+      const r = await api.skillsRemoteRead(skill.path)
+      if ('error' in r) return r
+      return { content: r.content }
+    },
+    write: async (skill, text) => {
+      const r = await api.skillsRemoteWrite(skill.path, text)
+      if ('error' in r) return r
+      return { unchanged: r.unchanged }
+    },
+    savedTitle: (skill, unchanged) =>
+      unchanged ? labels.skillsSavedUnchanged : labels.skillsSaved(skill.name),
+  })
+  const open = editor.doc
 
   const loadSummary = useCallback(async () => {
     setLoading(true)
@@ -100,40 +118,6 @@ export default function MiniSkills() {
     }
   }, [category, query])
 
-  async function openSkill(s: RemoteSkillRow) {
-    setOpen(s)
-    setText('')
-    setOriginal('')
-    const r = await api.skillsRemoteRead(s.path)
-    if ('error' in r) {
-      toast({ kind: 'error', title: labels.skillsRemoteReason(r.error), detail: r.detail })
-      setOpen(null)
-      return
-    }
-    setText(r.content)
-    setOriginal(r.content)
-  }
-
-  async function save() {
-    if (!open) return
-    setSaving(true)
-    try {
-      const r = await api.skillsRemoteWrite(open.path, text)
-      if ('error' in r) {
-        toast({ kind: 'error', title: labels.skillsRemoteReason(r.error), detail: r.detail })
-        return
-      }
-      setOriginal(text)
-      toast({
-        kind: 'success',
-        title: r.unchanged ? labels.skillsSavedUnchanged : labels.skillsSaved(open.name),
-        detail: labels.skillsSavedDetail,
-      })
-    } finally {
-      setSaving(false)
-    }
-  }
-
   async function remove(s: RemoteSkillRow) {
     const r = await api.skillsRemoteDelete(s.path)
     if ('error' in r) {
@@ -141,7 +125,7 @@ export default function MiniSkills() {
       return
     }
     toast({ kind: 'success', title: labels.skillDeleted(s.name) })
-    if (open?.path === s.path) setOpen(null)
+    editor.closeIf((current) => current.path === s.path)
     // Either view can be showing this row, so both are refreshed.
     void loadSummary()
     if (category || query.trim().length >= 2) {
@@ -153,14 +137,13 @@ export default function MiniSkills() {
     }
   }
 
-  const dirty = open !== null && text !== original
   const pickedSkills = useStore((s) => s.agentPick.skills)
   const pickedCategories = useStore((s) => s.agentPick.categories)
   const togglePickSkill = useStore((s) => s.togglePickSkill)
   const togglePickCategory = useStore((s) => s.togglePickCategory)
   const narrowed = category !== null || query.trim().length >= 2
 
-  /** Defined here rather than at module scope: it closes over openSkill and remove. */
+  /** Defined here rather than at module scope: it closes over editor.open and remove. */
   const SkillRow = ({ skill }: { skill: RemoteSkillRow }) => {
     const call = skillCallName(skill)
     const readBody = async (): Promise<string> => {
@@ -184,7 +167,7 @@ export default function MiniSkills() {
           if (call) togglePickSkill({ key: skill.path, call })
         }}
         pickUnavailable={call ? undefined : labels.pickUnavailable}
-        actions={[{ label: labels.rowEdit, onClick: () => void openSkill(skill) }]}
+        actions={[{ label: labels.rowEdit, onClick: () => void editor.open(skill) }]}
         onDelete={() => void remove(skill)}
         deleteLabel={labels.rowDelete}
         confirmLabel={labels.rowDeleteConfirm}
@@ -224,12 +207,13 @@ export default function MiniSkills() {
           <MarkdownEditor
             title={open.name}
             subtitle={open.description || undefined}
-            text={text}
-            onChange={setText}
-            onClose={() => setOpen(null)}
-            onSave={() => void save()}
-            saving={saving}
-            dirty={dirty}
+            text={editor.text}
+            onChange={editor.setText}
+            onClose={editor.close}
+            onSave={() => void editor.save()}
+            saving={editor.saving}
+            dirty={editor.dirty}
+            pending={editor.loading}
           />
         </div>
       ) : (

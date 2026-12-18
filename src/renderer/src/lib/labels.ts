@@ -548,6 +548,8 @@ export interface UiLabels {
   skillsSavedDetail: string
   skillsDirty: string
   skillsSavedHint: string
+  /** Shown in the editor until the read for the open document has landed. */
+  editorLoading: string
   skillsRemoteReason: (code: string) => string
   skillsOwnHeading: string
   skillsPacksHeading: string
@@ -570,6 +572,8 @@ export interface UiLabels {
   promptsCreated: (name: string) => string
   promptsSaved: (name: string) => string
   promptsNameBad: string
+  promptsAlreadyExists: (name: string) => string
+  promptsOpenExisting: string
   promptsOpenFile: string
   promptsOpenFolder: string
   promptsHowItReaches: string
@@ -1588,6 +1592,7 @@ const PL_LABELS: UiLabels = {
   skillsSavedDetail: 'Agenci zobaczą to przy następnym odczycie.',
   skillsDirty: 'Niezapisane zmiany.',
   skillsSavedHint: 'Zapisane.',
+  editorLoading: 'Wczytuję treść…',
   skillsRemoteReason: (code) =>
     code === 'no-target'
       ? 'Brak adresu serwera — uzupełnij w zakładce Podłącz'
@@ -1601,7 +1606,9 @@ const PL_LABELS: UiLabels = {
               ? 'Odrzucona ścieżka — wychodzi poza katalog skilli'
               : code === 'not-found'
                 ? 'Nie ma takiego pliku na serwerze'
-                : 'Serwer nie odpowiedział',
+                : code === 'conflict'
+                  ? 'Taki prompt już jest — otwórz istniejący, zamiast zapisywać pusty szablon.'
+                  : 'Serwer nie odpowiedział',
   skillsOwnHeading: 'Twoje',
   skillsPacksHeading: 'Pakiety',
   skillsCategoryCount: (n) => plCount(n, 'skill', 'skille', 'skilli'),
@@ -1623,6 +1630,9 @@ const PL_LABELS: UiLabels = {
   promptsCreated: (name) => `Utworzono: ${name}`,
   promptsSaved: (name) => `Zapisano: ${name}`,
   promptsNameBad: 'Nazwa: litery, cyfry, kropka, myślnik i podkreślenie. Bez ukośników i bez .md.',
+  promptsAlreadyExists: (name) =>
+    `„${name}” już jest w bibliotece. Nowy pusty szablon by go nadpisał.`,
+  promptsOpenExisting: 'Otwórz istniejący',
   promptsOpenFile: 'Otwórz plik',
   promptsOpenFolder: 'Otwórz katalog',
   promptsHowItReaches: 'Treść {{w klamrach}} to argument. Wymagany bez wartości = błąd, opcjonalny zostaje widoczny.',
@@ -2709,6 +2719,7 @@ const EN_LABELS: UiLabels = {
   skillsSavedDetail: 'Agents will see it on their next read.',
   skillsDirty: 'Unsaved changes.',
   skillsSavedHint: 'Saved.',
+  editorLoading: 'Loading the document…',
   skillsRemoteReason: (code) =>
     code === 'no-target'
       ? 'No server address — fill it in under Connect'
@@ -2722,7 +2733,9 @@ const EN_LABELS: UiLabels = {
               ? 'Path refused — it climbs out of the skills directory'
               : code === 'not-found'
                 ? 'No such file on the server'
-                : 'The server did not answer',
+                : code === 'conflict'
+                  ? 'That prompt already exists — open it instead of saving an empty template.'
+                  : 'The server did not answer',
   skillsOwnHeading: 'Yours',
   skillsPacksHeading: 'Packages',
   skillsCategoryCount: (n) => `${n} ${n === 1 ? 'skill' : 'skills'}`,
@@ -2744,6 +2757,9 @@ const EN_LABELS: UiLabels = {
   promptsCreated: (name) => `Created: ${name}`,
   promptsSaved: (name) => `Saved: ${name}`,
   promptsNameBad: 'Name: letters, digits, dot, dash and underscore. No slashes, no .md.',
+  promptsAlreadyExists: (name) =>
+    `“${name}” is already in the library. A new empty template would overwrite it.`,
+  promptsOpenExisting: 'Open the existing prompt',
   promptsOpenFile: 'Open file',
   promptsOpenFolder: 'Open folder',
   promptsHowItReaches: 'Anything {{in braces}} is an argument. A required one with no value is an error; an optional one stays visible.',

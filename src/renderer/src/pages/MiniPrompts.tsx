@@ -12,8 +12,10 @@
  * their client — Claude Code answers that with "Unknown command".
  *
  * Unlike skills, this screen can create. A library that starts empty and has
- * no way to gain a first entry is a directory listing, not a library — and the
- * server accepts a create here precisely because the file does not exist yet.
+ * no way to gain a first entry is a directory listing, not a library. Create
+ * is its own door: an existing name is refused, and the empty template is
+ * never written over a prompt that is already there. Editing goes through
+ * the write door, which only updates.
  */
 
 import { useCallback, useEffect, useState } from 'react'
@@ -29,6 +31,8 @@ import { MarkdownEditor } from '../components/MarkdownEditor'
 import { api } from '../lib/api'
 import { promptForAgent } from '../lib/copyForAgent'
 import { uiLabels } from '../lib/labels'
+import { promptCreateView } from '../lib/promptCreate'
+import { useRemoteDocument } from '../lib/useRemoteDocument'
 import { useStore } from '../store/useStore'
 
 /** What a new prompt starts as: the frontmatter it needs and nothing it does not. */
@@ -43,12 +47,10 @@ export default function MiniPrompts() {
 
   const [prompts, setPrompts] = useState<RemotePrompt[] | null>(null)
   const [error, setError] = useState<{ code: string; detail: string } | null>(null)
-  const [open, setOpen] = useState<string | null>(null)
-  const [text, setText] = useState('')
-  const [original, setOriginal] = useState('')
   const [newName, setNewName] = useState('')
+  const [conflictName, setConflictName] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [saving, setSaving] = useState(false)
+  const [creating, setCreating] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -70,40 +72,23 @@ export default function MiniPrompts() {
     void load()
   }, [load])
 
-  async function openPrompt(name: string) {
-    setOpen(name)
-    setText('')
-    setOriginal('')
-    const r = await api.promptsRemoteRead(name)
-    if ('error' in r) {
-      toast({ kind: 'error', title: labels.skillsRemoteReason(r.error), detail: r.detail })
-      setOpen(null)
-      return
-    }
-    setText(r.content)
-    setOriginal(r.content)
-  }
-
-  async function save() {
-    if (!open) return
-    setSaving(true)
-    try {
-      const r = await api.promptsRemoteWrite(open, text)
-      if ('error' in r) {
-        toast({ kind: 'error', title: labels.skillsRemoteReason(r.error), detail: r.detail })
-        return
-      }
-      setOriginal(text)
-      toast({
-        kind: 'success',
-        title: r.unchanged ? labels.skillsSavedUnchanged : labels.promptsSaved(open),
-        detail: labels.skillsSavedDetail,
-      })
+  const editor = useRemoteDocument<string>({
+    read: async (name) => {
+      const r = await api.promptsRemoteRead(name)
+      if ('error' in r) return r
+      return { content: r.content }
+    },
+    write: async (name, text) => {
+      const r = await api.promptsRemoteWrite(name, text)
+      if ('error' in r) return r
+      return { unchanged: r.unchanged }
+    },
+    savedTitle: (name, unchanged) => (unchanged ? labels.skillsSavedUnchanged : labels.promptsSaved(name)),
+    onSaved: () => {
       void load()
-    } finally {
-      setSaving(false)
-    }
-  }
+    },
+  })
+  const open = editor.doc
 
   async function remove(name: string) {
     const r = await api.promptsRemoteDelete(name)
@@ -113,7 +98,8 @@ export default function MiniPrompts() {
     }
     toast({ kind: 'success', title: labels.promptDeleted(name) })
     // Close the editor if it was showing the file that just went away.
-    if (open === name) setOpen(null)
+    // closeIf also drops a read that is still in flight for this name.
+    editor.closeIf((current) => current === name)
     void load()
   }
 
@@ -123,25 +109,38 @@ export default function MiniPrompts() {
       toast({ kind: 'error', title: labels.promptsNameBad })
       return
     }
-    setSaving(true)
+    setCreating(true)
     try {
-      const r = await api.promptsRemoteWrite(name, TEMPLATE)
-      if ('error' in r) {
-        toast({ kind: 'error', title: labels.skillsRemoteReason(r.error), detail: r.detail })
+      const r = await api.promptsRemoteCreate(name, TEMPLATE)
+      const view = promptCreateView(name, r)
+      if (view.kind === 'exists') {
+        // The file was not touched. Offer the one that is already there
+        // instead of announcing a create that did not happen.
+        setConflictName(view.name)
         return
       }
+      if (view.kind === 'error') {
+        toast({ kind: 'error', title: labels.skillsRemoteReason(view.error), detail: view.detail })
+        return
+      }
+      setConflictName(null)
       setNewName('')
       toast({ kind: 'success', title: labels.promptsCreated(name) })
       await load()
       // Straight into the editor: nobody creates a prompt in order to look at
       // its name in a list.
-      await openPrompt(name)
+      await editor.open(name)
     } finally {
-      setSaving(false)
+      setCreating(false)
     }
   }
 
-  const dirty = open !== null && text !== original
+  function openExisting() {
+    if (!conflictName) return
+    const name = conflictName
+    setConflictName(null)
+    void editor.open(name)
+  }
 
   return (
     <div className="mx-auto flex min-h-0 w-full min-w-0 max-w-3xl flex-1 flex-col overflow-hidden">
@@ -174,12 +173,13 @@ export default function MiniPrompts() {
           <MarkdownEditor
             title={`/${open}`}
             subtitle={labels.promptsHowItReaches}
-            text={text}
-            onChange={setText}
-            onClose={() => setOpen(null)}
-            onSave={() => void save()}
-            saving={saving}
-            dirty={dirty}
+            text={editor.text}
+            onChange={editor.setText}
+            onClose={editor.close}
+            onSave={() => void editor.save()}
+            saving={editor.saving}
+            dirty={editor.dirty}
+            pending={editor.loading}
           />
         </div>
       ) : (
@@ -188,7 +188,10 @@ export default function MiniPrompts() {
             <div className="flex flex-wrap items-center gap-2">
               <input
                 value={newName}
-                onChange={(e) => setNewName(e.target.value)}
+                onChange={(e) => {
+                  setNewName(e.target.value)
+                  setConflictName(null)
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') void create()
                 }}
@@ -196,11 +199,19 @@ export default function MiniPrompts() {
                 spellCheck={false}
                 className="no-drag min-h-12 min-w-0 flex-1 basis-48 rounded-2xl border border-white/10 bg-black/30 px-4 text-base text-ink placeholder:text-ink-faint"
               />
-              <Button className="shrink-0" onClick={() => void create()} disabled={saving || newName.trim() === ''}>
+              <Button className="shrink-0" onClick={() => void create()} disabled={creating || newName.trim() === ''}>
                 <Plus className="h-3.5 w-3.5" />
                 {labels.promptsCreate}
               </Button>
             </div>
+            {conflictName && (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <p className="min-w-0 flex-1 text-xs text-amber">{labels.promptsAlreadyExists(conflictName)}</p>
+                <Button variant="soft" className="shrink-0" onClick={openExisting}>
+                  {labels.promptsOpenExisting}
+                </Button>
+              </div>
+            )}
           </GlassCard>
 
           <AgentPickBar />
@@ -239,7 +250,7 @@ export default function MiniPrompts() {
                     }}
                     picked={pickedPrompts.some((x) => x.name === p.name)}
                     onTogglePick={() => togglePickPrompt({ name: p.name, arguments: p.arguments })}
-                    actions={[{ label: labels.rowEdit, onClick: () => void openPrompt(p.name) }]}
+                    actions={[{ label: labels.rowEdit, onClick: () => void editor.open(p.name) }]}
                     onDelete={() => void remove(p.name)}
                     deleteLabel={labels.rowDelete}
                     confirmLabel={labels.rowDeleteConfirm}

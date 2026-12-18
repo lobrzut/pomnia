@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -398,5 +400,44 @@ describe('distill admin API', () => {
     const r = await call('POST', '/admin/distill', { dryRun: false })
     expect(r.status).toBe(409)
     expect(r.body).toMatchObject({ started: false })
+  })
+})
+
+describe('prompts', () => {
+  const template = '---\ndescription: \n---\n'
+
+  it('creates, then refuses a second create without changing the bytes or their hash', async () => {
+    const original = '---\ndescription: kept\n---\nDo not lose this.\n'
+    const made = await call('POST', '/admin/prompts/create', { name: 'kept', content: original })
+    expect(made.status).toBe(200)
+    expect(made.body).toMatchObject({ name: 'kept', created: true })
+
+    const file = join(dir, 'vault', 'prompts', 'kept.md')
+    const before = readFileSync(file)
+    const hash = createHash('sha256').update(before).digest('hex')
+
+    const again = await call('POST', '/admin/prompts/create', { name: 'kept', content: template })
+    expect(again.status).toBe(409)
+    expect(again.body).toMatchObject({ error: 'conflict', detail: 'already exists: kept' })
+
+    const after = readFileSync(file)
+    expect(after.equals(before)).toBe(true)
+    expect(after.toString('utf8')).toBe(original)
+    expect(createHash('sha256').update(after).digest('hex')).toBe(hash)
+  })
+
+  it('still edits an existing prompt through the write door', async () => {
+    await call('POST', '/admin/prompts/create', { name: 'kept', content: 'old\n' })
+    const r = await call('POST', '/admin/prompts/write', { name: 'kept', content: 'new\n' })
+    expect(r.status).toBe(200)
+    expect(r.body).toMatchObject({ name: 'kept', unchanged: false, created: false })
+    expect(readFileSync(join(dir, 'vault', 'prompts', 'kept.md'), 'utf8')).toBe('new\n')
+  })
+
+  it('does not create through the write door', async () => {
+    const r = await call('POST', '/admin/prompts/write', { name: 'missing', content: template })
+    expect(r.status).toBe(404)
+    expect(r.body).toMatchObject({ error: 'not-found' })
+    expect(existsSync(join(dir, 'vault', 'prompts', 'missing.md'))).toBe(false)
   })
 })
