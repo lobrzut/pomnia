@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Pomnia
 import { create } from 'zustand'
-import { UNCATEGORISED_CATEGORY } from '@core/brain/agentReference'
+import { categoryPickId } from '@core/brain/agentReference'
 import { resolveConnectToken } from '@core/brain/tokenPrecedence'
 import { assessDistillPreflight } from '@core/brain/distillPreflight'
 import { VRAM_PROFILES, defaultChatModel } from '@core/brain/profiles'
@@ -392,13 +392,35 @@ interface State {
   /**
    * Skills and prompts picked to hand an agent as one `Pomnia MCP:` line.
    * Held here rather than in a page because mixing them is the point: a pick
-   * started on Skills has to still be there on Prompts. Not persisted — a
-   * half-built reference left over from yesterday is a trap, not a convenience.
+   * started on Skills has to still be there on Prompts. Switching tabs does
+   * not clear it. Deleting a document, or saving a prompt whose arguments
+   * changed, does — the line would otherwise name something that is gone.
+   * Not persisted — a half-built reference left over from yesterday is a trap,
+   * not a convenience.
    */
   agentPick: { skills: PickedSkill[]; prompts: PickedPrompt[]; categories: PickedCategory[] }
   togglePickSkill: (skill: PickedSkill) => void
   togglePickPrompt: (prompt: PickedPrompt) => void
   togglePickCategory: (category: string) => void
+  /** Drop one skill after its delete succeeded. Everything else picked stays. */
+  dropPickedSkill: (key: string) => void
+  /** Drop one prompt after its delete succeeded. Everything else picked stays. */
+  dropPickedPrompt: (name: string) => void
+  /**
+   * Replace the argument snapshot of a prompt that is still picked.
+   * A prompt that is not picked is left alone — saving it must not select it.
+   */
+  updatePickedPromptArguments: (name: string, args: { name: string; required: boolean }[]) => void
+  /**
+   * After a list that actually loaded. Pass only the kinds that list contained:
+   * opening Skills must not drop prompts, and opening Prompts must not drop skills.
+   * Switching tabs does not call this and does not clear the pick.
+   */
+  reconcileAgentPick: (live: {
+    skills?: readonly { key: string; call: string }[]
+    prompts?: readonly { name: string; arguments: { name: string; required: boolean }[] }[]
+    categories?: readonly string[]
+  }) => void
   clearPick: () => void
 
   toasts: Toast[]
@@ -1090,13 +1112,68 @@ export const useStore = create<State>((set, get) => ({
     }),
   togglePickCategory: (category) =>
     set((s) => {
-      const name = category.trim()
-      if (!name || name === UNCATEGORISED_CATEGORY) return s
+      const name = categoryPickId(category)
+      if (!name) return s
       const has = s.agentPick.categories.some((x) => x.name === name)
       const categories = has
         ? s.agentPick.categories.filter((x) => x.name !== name)
         : [...s.agentPick.categories, { name }]
       return { agentPick: { ...s.agentPick, categories } }
+    }),
+  dropPickedSkill: (key) =>
+    set((s) => ({
+      agentPick: { ...s.agentPick, skills: s.agentPick.skills.filter((x) => x.key !== key) },
+    })),
+  dropPickedPrompt: (name) =>
+    set((s) => ({
+      agentPick: { ...s.agentPick, prompts: s.agentPick.prompts.filter((x) => x.name !== name) },
+    })),
+  updatePickedPromptArguments: (name, args) =>
+    set((s) => {
+      const current = s.agentPick.prompts.find((p) => p.name === name)
+      if (!current) return s
+      const next = args.map((a) => ({ name: a.name, required: a.required }))
+      const same =
+        current.arguments.length === next.length &&
+        current.arguments.every((a, i) => a.name === next[i].name && a.required === next[i].required)
+      if (same) return s
+      return {
+        agentPick: {
+          ...s.agentPick,
+          prompts: s.agentPick.prompts.map((p) => (p.name === name ? { ...p, arguments: next } : p)),
+        },
+      }
+    }),
+  reconcileAgentPick: (live) =>
+    set((s) => {
+      let skills = s.agentPick.skills
+      let prompts = s.agentPick.prompts
+      let categories = s.agentPick.categories
+      if (live.skills) {
+        const byKey = new Map(live.skills.map((sk) => [sk.key, sk.call]))
+        skills = skills.flatMap((sk) => {
+          const call = byKey.get(sk.key)
+          if (!call) return []
+          return [{ key: sk.key, call }]
+        })
+      }
+      if (live.prompts) {
+        const byName = new Map(live.prompts.map((p) => [p.name, p.arguments]))
+        prompts = prompts.flatMap((p) => {
+          const args = byName.get(p.name)
+          if (!args) return []
+          return [{ name: p.name, arguments: args.map((a) => ({ name: a.name, required: a.required })) }]
+        })
+      }
+      if (live.categories) {
+        const ids = new Set<string>()
+        for (const raw of live.categories) {
+          const id = categoryPickId(raw)
+          if (id) ids.add(id)
+        }
+        categories = categories.filter((c) => ids.has(c.name))
+      }
+      return { agentPick: { skills, prompts, categories } }
     }),
   clearPick: () => set({ agentPick: { skills: [], prompts: [], categories: [] } }),
 

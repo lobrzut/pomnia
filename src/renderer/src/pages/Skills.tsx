@@ -10,7 +10,7 @@ import { relativeTime } from '../lib/format'
 import { uiLabels } from '../lib/labels'
 import { api } from '../lib/api'
 import { skillForAgent } from '../lib/copyForAgent'
-import { referenceForAgent, referenceForCategory, skillCallName } from '@core/brain/agentReference'
+import { categoryIsPicked, referenceForAgent, referenceForCategory, skillCallName } from '@core/brain/agentReference'
 import type { LocalSkillEntry } from '../lib/types'
 import { useStore } from '../store/useStore'
 
@@ -127,6 +127,16 @@ export default function Skills() {
       .then((r) => {
         setOwn(r.own)
         setImported(r.imported)
+        // The catalogue just loaded. Drop a picked skill or category that is
+        // no longer in it, and refresh call names. Prompts are not in this
+        // list, so they stay — this page opening is not a reason to clear them.
+        useStore.getState().reconcileAgentPick({
+          skills: [...r.own, ...r.imported].flatMap((s) => {
+            const call = skillCallName(s)
+            return call ? [{ key: s.path, call }] : []
+          }),
+          categories: r.imported.map((s) => s.category ?? ''),
+        })
       })
       .finally(() => setLoading(false))
   }
@@ -137,6 +147,7 @@ export default function Skills() {
       toast({ kind: 'error', title: labels.skillsRemoteReason('failed'), detail: r.error })
       return
     }
+    useStore.getState().dropPickedSkill(skill.path)
     toast({ kind: 'success', title: labels.skillDeleted(skill.name) })
     editor.closeIf((e) => e.path === skill.path)
     reload()
@@ -235,7 +246,7 @@ export default function Skills() {
                           ? async () => ({ text: pointer, detail: labels.copiedCategory })
                           : undefined
                       }
-                      picked={pickedCategories.some((p) => p.name === g.category)}
+                      picked={categoryIsPicked(pickedCategories, g.category)}
                       onTogglePick={pointer ? () => togglePickCategory(g.category) : undefined}
                       pickLabel={labels.pickAddCategory}
                     />

@@ -1692,13 +1692,16 @@ export async function createBrainServer(
               if (total > MAX_MCP_BODY_BYTES) {
                 res.statusCode = 413
                 res.setHeader('content-type', 'application/json')
+                // Destroy only after the 413 has left. Destroying the socket
+                // in the same turn drops the answer, and the client sees
+                // ECONNRESET instead of payload_too_large.
                 res.end(
                   JSON.stringify({
                     error: 'payload_too_large',
                     detail: `MCP body exceeds ${MAX_MCP_BODY_BYTES} bytes`,
                   }),
+                  () => req.destroy(),
                 )
-                req.destroy()
                 return
               }
               chunks.push(c as Buffer)

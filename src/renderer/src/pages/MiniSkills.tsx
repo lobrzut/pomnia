@@ -28,7 +28,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, ChevronLeft, RefreshCw, Search } from 'lucide-react'
 
 import type { RemoteSkillRow } from '@core/brain/remoteSkills'
-import { referenceForAgent, referenceForCategory, skillCallName } from '@core/brain/agentReference'
+import { categoryIsPicked, referenceForAgent, referenceForCategory, skillCallName } from '@core/brain/agentReference'
 import {
   categoryLabel,
   fulfillSkillsPage,
@@ -51,6 +51,51 @@ import { skillForAgent } from '../lib/copyForAgent'
 import { uiLabels } from '../lib/labels'
 import { useRemoteDocument } from '../lib/useRemoteDocument'
 import { useStore } from '../store/useStore'
+
+/**
+ * `cli/<category>/<name>/SKILL.md` and nothing flatter or deeper.
+ * A search page, or a page that still has `nextOffset`, is not this folder's whole list.
+ */
+function cliSkillInCategory(path: string, category: string): boolean {
+  const prefix = `cli/${category}/`
+  if (!path.startsWith(prefix)) return false
+  return /^[^/]+\/SKILL\.md$/.test(path.slice(prefix.length))
+}
+
+/**
+ * Reconcile the pick with a Mini skills refresh.
+ *
+ * The own list in the summary is complete. A category page is complete only
+ * when it was not a search and the server sent no further page. Anything else
+ * that is already picked stays: absence from a partial page is not a delete.
+ */
+function syncMiniPick(view: SkillsView, scope: { category: string | null; query: string }): void {
+  if (!view.summary) return
+  const known = new Map<string, RemoteSkillRow>()
+  for (const row of view.summary.own) known.set(row.path, row)
+  for (const row of view.rows?.rows ?? []) known.set(row.path, row)
+  const pageComplete =
+    !view.error &&
+    Boolean(scope.category) &&
+    scope.query.trim() === '' &&
+    view.rows !== null &&
+    view.rows.nextOffset === undefined
+  const { agentPick, reconcileAgentPick } = useStore.getState()
+  const skills = agentPick.skills.flatMap((picked) => {
+    const row = known.get(picked.key)
+    if (row) {
+      const call = skillCallName(row)
+      return call ? [{ key: picked.key, call }] : []
+    }
+    if (!picked.key.startsWith('cli/')) return []
+    if (pageComplete && scope.category && cliSkillInCategory(picked.key, scope.category)) return []
+    return [picked]
+  })
+  reconcileAgentPick({
+    skills,
+    categories: view.summary.categories.map((c) => c.category),
+  })
+}
 
 export default function MiniSkills() {
   const labels = uiLabels()
@@ -82,7 +127,13 @@ export default function MiniSkills() {
       source.current,
       { category: categoryRef.current, query: queryRef.current },
       commit,
-    )
+    ).then(() => {
+      // Summary and the open page are what this refresh actually loaded.
+      // A cli skill on another page is not "deleted" just because it is not
+      // in this reply — only the own list, and a category page that came back
+      // complete, are enough to drop one.
+      syncMiniPick(session.current, { category: categoryRef.current, query: queryRef.current })
+    })
   }, [commit])
 
   const editor = useRemoteDocument<RemoteSkillRow>({
@@ -141,6 +192,7 @@ export default function MiniSkills() {
       toast({ kind: 'error', title: labels.skillsRemoteReason(r.error), detail: r.detail })
       return
     }
+    useStore.getState().dropPickedSkill(s.path)
     toast({ kind: 'success', title: labels.skillDeleted(s.name) })
     editor.closeIf((current) => current.path === s.path)
     await refreshActive()
@@ -329,7 +381,7 @@ export default function MiniSkills() {
                           ? async () => ({ text: pointer, detail: labels.copiedCategory })
                           : undefined
                       }
-                      picked={pickedCategories.some((p) => p.name === c.category)}
+                      picked={categoryIsPicked(pickedCategories, c.category)}
                       onTogglePick={pointer ? () => togglePickCategory(c.category) : undefined}
                       pickLabel={labels.pickAddCategory}
                     />
