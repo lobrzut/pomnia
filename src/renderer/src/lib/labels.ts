@@ -1229,7 +1229,7 @@ const PL_LABELS: UiLabels = {
   vaultReplicaFailed: 'Replikacja nieudana',
   vaultReplicaUrl: 'Adres repliki',
   vaultReplicaLegacyToken:
-    'Ten vault trzyma osobny, stary token repliki ze starszej wersji. Nie jest już używany — synchronizacja bierze token admina z panelu Brain wyżej. Usuń go, żeby nie mylił.',
+    'Zapisany token admina jest używany do zapisu (synchronizacja, zachowanie serwera). Pole wyżej to token agenta do konfiguracji MCP. Usuń zapisany token tylko wtedy, gdy serwer go odrzuca — wtedy te akcje wrócą do pola wyżej.',
   vaultReplicaTokenSaved: 'Token repliki zapisany',
   vaultReplicaTokenSaveAction: 'Zapisz token',
   vaultReplicaTokenClearAction: 'Usuń',
@@ -1237,7 +1237,7 @@ const PL_LABELS: UiLabels = {
   vaultReplicaAuto: 'Wysyłaj automatycznie po destylacji',
   vaultReplicaAutoHint:
     'Nieudana próba nie zniknie po cichu — wynik jest zawsze zapisany i widoczny niżej.',
-  vaultReplicaTokenOwn: 'Synchronizacja używa tokena admina z panelu Brain.',
+  vaultReplicaTokenOwn: 'Synchronizacja używa zapisanego tokena admina.',
   vaultReplicaTokenBorrowed:
     'Brak własnego tokena repliki — wysyłka użyje tokena Connect, który jest tokenem agenta ' +
     'i nie ma prawa zapisu. Serwer odrzuci ją z błędem o roli admina. Nie podnoś roli tokena ' +
@@ -1513,8 +1513,8 @@ const PL_LABELS: UiLabels = {
   tokenAdoptAgentDetail: 'Trafi do konfiguracji klientów MCP. Do sterowania zachowaniem agenta potrzeba tokena admina.',
   tokenAdoptUnreachable: 'Nie mogę zapytać serwera, czym jest ten token',
   tokenAdoptFailed: 'Nie udało się rozpoznać tokena',
-  tokenHaveAdmin: 'Token admina zapisany.',
-  tokenNoAdmin: 'Bez tokena admina Tryb Brain zapisze się tylko lokalnie.',
+  tokenHaveAdmin: 'Token admina zapisany — nie trafia do konfiguracji agentów. Pole wyżej to token agenta.',
+  tokenNoAdmin: 'Brak tokena admina. Klienci MCP używają pola wyżej. Skille, Prompty, wysyłka notatek, zachowanie serwera i synchronizacja vaultu wymagają tokena admina — wklej go, zostanie poza konfiguracją agentów.',
   navImportMini: 'Do Pomnia',
   ingestOllamaTitle: 'Destylacja',
   ingestOllamaLead: 'Adres Ollamy i model. Może stać gdziekolwiek — na tej maszynie, na serwerze, w sieci.',
@@ -1601,9 +1601,9 @@ const PL_LABELS: UiLabels = {
   promptsHowItReaches: 'Treść {{w klamrach}} to argument. Wymagany bez wartości = błąd, opcjonalny zostaje widoczny.',
   tokenStatusChecking: 'Sprawdzam token…',
   tokenStatusOk: 'Serwer przyjmuje token admina.',
-  tokenStatusRejected: 'Serwer odrzuca zapisany token (401/403). Wklej nowy — dopóki tego nie zrobisz, Skille, Prompty i wysyłka nie zadziałają.',
+  tokenStatusRejected: 'To nie jest token admina (albo serwer go odrzucił). MCP agenta nadal używa pola wyżej. Skille, Prompty, wysyłka, zachowanie serwera i synchronizacja czekają na token admina — wklej go, nie podnoś roli tokena agenta.',
   tokenStatusUnreachable: 'Nie dostałem odpowiedzi z serwera — nie wiem, czy token jest dobry.',
-  tokenStatusMissing: 'Nie ma zapisanego tokena admina.',
+  tokenStatusMissing: 'Nie ma tokena admina. MCP agenta działa z polem wyżej. Wklej token admina, żeby odblokować Skille, Prompty, wysyłkę, zachowanie i synchronizację.',
   tokenRecheck: 'Sprawdź ponownie',
   rowDelete: 'Usuń',
   rowDeleteConfirm: 'Na pewno?',
@@ -2326,14 +2326,14 @@ const EN_LABELS: UiLabels = {
   vaultReplicaFailed: 'Replication failed',
   vaultReplicaUrl: 'Replica address',
   vaultReplicaLegacyToken:
-    'This vault still holds a separate replica token from an older build. It is no longer used — syncing takes the admin token from the Brain panel above. Clear it so it stops confusing things.',
+    'The stored admin token is what writes use (sync, server behaviour). The field above is the agent token that goes into MCP configs. Clear the stored token only if the server no longer accepts it — those actions then fall back to the field.',
   vaultReplicaTokenSaved: 'Replica token saved',
   vaultReplicaTokenSaveAction: 'Save token',
   vaultReplicaTokenClearAction: 'Clear',
   vaultReplicaTokenCleared: 'Replica token cleared',
   vaultReplicaAuto: 'Push automatically after distillation',
   vaultReplicaAutoHint: 'A failed attempt is recorded and shown below — it never disappears quietly.',
-  vaultReplicaTokenOwn: 'Syncing uses the admin token from the Brain panel.',
+  vaultReplicaTokenOwn: 'Syncing uses the stored admin token.',
   vaultReplicaTokenBorrowed:
     'No replica token set — push will fall back to the Connect token, which is an agent ' +
     'token and cannot write. The server refuses it with an admin-role error. Do not raise the ' +
@@ -2608,8 +2608,8 @@ const EN_LABELS: UiLabels = {
   tokenAdoptAgentDetail: 'This goes into MCP client configs. Changing agent behaviour needs an admin token.',
   tokenAdoptUnreachable: 'Cannot ask the server what this token is',
   tokenAdoptFailed: 'Could not identify the token',
-  tokenHaveAdmin: 'Admin token stored.',
-  tokenNoAdmin: 'Without an admin token, Brain mode saves locally only.',
+  tokenHaveAdmin: 'Admin token stored — it is not written into agent configs. The field above is the agent token.',
+  tokenNoAdmin: 'No admin token stored. MCP clients use the token in the field. Skills, Prompts, note upload, server behaviour and vault sync need an admin token — paste one and it stays out of the agent configs.',
   navImportMini: 'To Pomnia',
   ingestOllamaTitle: 'Distillation',
   ingestOllamaLead: 'Ollama address and model. It can live anywhere — this machine, the server, the LAN.',
@@ -2696,9 +2696,9 @@ const EN_LABELS: UiLabels = {
   promptsHowItReaches: 'Anything {{in braces}} is an argument. A required one with no value is an error; an optional one stays visible.',
   tokenStatusChecking: 'Checking the token…',
   tokenStatusOk: 'The server accepts the admin token.',
-  tokenStatusRejected: 'The server refuses the stored token (401/403). Paste a new one — until you do, Skills, Prompts and uploads will not work.',
+  tokenStatusRejected: 'This is not an admin token (or the server refused it). Agent MCP still uses the field. Skills, Prompts, uploads, behaviour and sync wait for an admin token — paste one; do not raise the agent token role.',
   tokenStatusUnreachable: 'No answer from the server — cannot tell whether the token is good.',
-  tokenStatusMissing: 'No admin token stored.',
+  tokenStatusMissing: 'No admin token stored. Agent MCP still works with the field. Paste an admin token to unlock Skills, Prompts, uploads, behaviour and sync.',
   tokenRecheck: 'Check again',
   rowDelete: 'Delete',
   rowDeleteConfirm: 'Sure?',

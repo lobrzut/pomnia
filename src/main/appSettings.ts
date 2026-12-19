@@ -37,6 +37,12 @@ export interface AppSettings {
   /** Bearer token for remote Brain MCP (synced from renderer). */
   connectToken?: string
   /**
+   * The Connect field holds an agent token. Admin routes must not fall back
+   * to it. Omitted on older files — a lone connectToken may still be an
+   * admin paste that was never classified.
+   */
+  connectIsAgent?: boolean
+  /**
    * Where to mirror this vault, and whether to do it automatically.
    *
    * Deliberately separate from `brainMcpUrl`. That address answers "which brain
@@ -157,6 +163,7 @@ export async function loadAppSettings(): Promise<AppSettings> {
       brainDeployUrl: parsed.brainDeployUrl,
       brainTarget: parsed.brainTarget,
       connectToken: parsed.connectToken,
+      connectIsAgent: parsed.connectIsAgent === true,
       replicaUrl: parsed.replicaUrl,
       replicaToken: parsed.replicaToken,
       uploadRate: parsed.uploadRate,

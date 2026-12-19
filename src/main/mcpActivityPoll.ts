@@ -11,6 +11,7 @@ import { fetchMcpActivity } from '@core/brain/status.js'
 import { log } from '@core/index.js'
 
 import { getAppSettings } from './appSettings.js'
+import { tokenFor } from './brainTokens.js'
 
 const POLL_MS = 1_500
 
@@ -65,7 +66,8 @@ async function pollOnce(): Promise<void> {
   // Remote only — embedded brain-core emits mcp-query over fork IPC.
   if (target !== 'remote' || !settings.brainMcpUrl?.trim()) return
 
-  const resp = await fetchMcpActivity(settings.brainMcpUrl.trim(), settings.connectToken)
+  // Agent traffic. The field is the minted agent token after adopt.
+  const resp = await fetchMcpActivity(settings.brainMcpUrl.trim(), tokenFor('mcp', settings))
   if (!resp?.recent || !resp.last?.ts) return
   if (resp.last.ts <= lastSeenTs) return
   lastSeenTs = resp.last.ts

@@ -1,54 +1,91 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Pomnia
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
-/**
- * One token reaches the Brain server, and it is the one the user can replace.
- *
- * This app briefly held two: `connectToken` from the Brain panel, and
- * `replicaToken`, which the replication panel stored and gave no way to change.
- * The stale copy took precedence, so once the server revoked it every sync
- * answered 401 while the panel reported a token was set — and pasting a fresh
- * one where the user could reach it changed nothing.
- *
- * The regression that matters is not the precedence itself but *forgetting a
- * caller*: Mini's skills, prompts and ingest authenticate through the same
- * settings, so a fix applied only to the sync path breaks them silently. These
- * assertions are about the file, not about behaviour at runtime, because that
- * is the shape the mistake takes — a call site left reading the old field.
- */
-const main = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), '..', 'index.ts'),
-  'utf8'
-)
+import { adminToken, adoptSettingsPatch, serverToken, tokenFor } from '../brainTokens.js'
 
-/** Comments explain the history; they must not be mistaken for call sites. */
+/**
+ * The install this is about: connectToken is an agent token, replicaToken is
+ * the admin token. Admin routes that follow the field get write_needs_admin.
+ */
+
+const owner = { connectToken: 'btk_agent', replicaToken: 'btk_admin' }
+
+describe('token for each use', () => {
+  it('sends the admin token on admin routes and vault writes', () => {
+    expect(tokenFor('admin', owner)).toBe('btk_admin')
+    expect(tokenFor('vault-write', owner)).toBe('btk_admin')
+    expect(tokenFor('admin', owner, 'btk_agent')).toBe('btk_admin')
+    expect(tokenFor('vault-write', owner, 'btk_agent')).toBe('btk_admin')
+  })
+
+  it('sends the agent token on MCP and health', () => {
+    expect(tokenFor('mcp', owner)).toBe('btk_agent')
+    expect(tokenFor('health', owner)).toBe('btk_agent')
+  })
+
+  it('does not send a known agent token to an admin route when no admin token is stored', () => {
+    const agentOnly = { connectToken: 'btk_agent', connectIsAgent: true }
+    expect(tokenFor('admin', agentOnly)).toBeUndefined()
+    expect(tokenFor('vault-write', agentOnly)).toBeUndefined()
+    expect(tokenFor('mcp', agentOnly)).toBe('btk_agent')
+  })
+
+  it('still falls back to an unclassified field, which may be an admin paste', () => {
+    expect(adminToken({ connectToken: 'btk_admin' })).toBe('btk_admin')
+    expect(adminToken({ connectToken: '  btk_admin  ' })).toBe('btk_admin')
+    expect(serverToken({ replicaToken: 'btk_admin' })).toBe('btk_admin')
+  })
+})
+
+describe('adopt', () => {
+  it('keeps an admin paste as admin and puts the minted agent token in the field', () => {
+    expect(adoptSettingsPatch({ pasted: 'btk_admin', role: 'admin', mintedAgent: 'btk_agent' })).toEqual({
+      replicaToken: 'btk_admin',
+      connectToken: 'btk_agent',
+      connectIsAgent: true,
+    })
+  })
+
+  it('stores the admin token even when minting the agent token fails, and leaves the field alone', () => {
+    expect(adoptSettingsPatch({ pasted: 'btk_admin', role: 'admin' })).toEqual({
+      replicaToken: 'btk_admin',
+      connectIsAgent: false,
+    })
+  })
+
+  it('treats a non-admin paste as the field and does not touch the stored admin token', () => {
+    const patch = adoptSettingsPatch({ pasted: 'btk_agent', role: 'not-admin' })
+    expect(patch).toEqual({ connectToken: 'btk_agent', connectIsAgent: true })
+    expect(patch).not.toHaveProperty('replicaToken')
+  })
+
+  it('writes nothing when the server could not be asked', () => {
+    expect(adoptSettingsPatch({ pasted: 'btk_x', role: 'unreachable' })).toBeNull()
+    expect(adoptSettingsPatch({ pasted: '  ', role: 'admin', mintedAgent: 'btk_agent' })).toBeNull()
+  })
+})
+
+const main = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'index.ts'), 'utf8')
 const code = main.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
 
-describe('server token resolution', () => {
-  it('resolves in one place', () => {
-    expect(code).toMatch(/function serverToken\(/)
+describe('call sites name the use', () => {
+  it('does not send the field token to an admin or vault-write route', () => {
+    expect(code).not.toMatch(/serverToken\(/)
+    expect(code).not.toMatch(/adminToken:\s*serverToken\(/)
+    expect(code).toMatch(/tokenFor\('vault-write'/)
+    expect(code).toMatch(/tokenFor\('admin'/)
+    expect(code).toMatch(/tokenFor\('mcp'\)/)
   })
 
-  it('prefers the token the user manages, with the old one as fallback', () => {
-    const fn = /function serverToken\([\s\S]*?\n}/.exec(code)?.[0] ?? ''
-    const connectAt = fn.indexOf('connectToken')
-    const replicaAt = fn.indexOf('replicaToken')
-
-    expect(connectAt).toBeGreaterThan(-1)
-    expect(replicaAt).toBeGreaterThan(-1)
-    expect(connectAt, 'connectToken has to be tried first').toBeLessThan(replicaAt)
-  })
-
-  it('leaves no caller reading replicaToken on its own', () => {
-    // Every remaining mention must be inside serverToken itself.
-    const fn = /function serverToken\([\s\S]*?\n}/.exec(code)?.[0] ?? ''
-    const outside = code.replace(fn, '')
-
-    expect(outside).not.toMatch(/getAppSettings\(\)\.replicaToken/)
-    expect(outside).not.toMatch(/adminToken:\s*s\.replicaToken/)
-    expect(outside).not.toMatch(/adminToken:\s*next\.replicaToken\s*,/)
+  it('adopts through adoptSettingsPatch and mints with the pasted token', () => {
+    const adopt = /'connect:tokenAdopt'[\s\S]*?\n  trustedHandle\(/.exec(code)?.[0] ?? ''
+    expect(adopt).toMatch(/adoptSettingsPatch\(/)
+    expect(adopt).toMatch(/token: clean/)
+    expect(adopt).not.toMatch(/tokenFor\(/)
   })
 })

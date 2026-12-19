@@ -33,6 +33,7 @@ import {
 import { log } from '@core/index.js'
 
 import { getAppSettings } from './appSettings.js'
+import { tokenFor } from './brainTokens.js'
 
 /**
  * A minute is short enough that the user learns before the next conversation,
@@ -53,7 +54,9 @@ export function healthWatchState(): HealthState {
 async function probe(): Promise<HealthState> {
   const s = getAppSettings()
   const url = (s.brainMcpUrl ?? '').trim()
-  const token = (s.replicaToken ?? '').trim() || (s.connectToken ?? '').trim()
+  // Any bearer unlocks /healthz. Prefer the agent token so this poll does
+  // not put the admin secret on the wire every minute.
+  const token = tokenFor('health', s)
 
   if (!url) return classify({ hasTarget: false, hasToken: !!token })
   if (!token) return classify({ hasTarget: true, hasToken: false })
