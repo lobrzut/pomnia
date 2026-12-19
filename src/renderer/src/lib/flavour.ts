@@ -6,13 +6,14 @@
  * `full` is the app as it has always been: it reads the assistants' own stores,
  * distils on a local GPU, imports documents, and can run a brain inside itself.
  *
- * `mini` is the other half of a self-hosted pair. It wires MCP into the agents
- * and nothing else: no brain, no Ollama, no distiller, no importer -- and no
- * vault. The memory lives on the server the agents query, so a second
- * encrypted store here would be a second thing to disagree with it, and the
- * only guard against two Pomnias opening one vault is Electron's
- * single-instance lock -- which is keyed on userData and does not see two
- * builds with different identities.
+ * `mini` is the other half of a self-hosted pair. It wires MCP into the agents.
+ * It has no brain, no Ollama, no distiller, and no vault of its own. It does
+ * have an importer: `import` is one of MINI_ROUTES, and that screen parses
+ * here and sends to the server rather than into a local vault. The memory
+ * lives on the server the agents query, so a second encrypted store here
+ * would be a second thing to disagree with it, and the only guard against two
+ * Pomnias opening one vault is Electron's single-instance lock -- which is
+ * keyed on userData and does not see two builds with different identities.
  *
  * Connect, the whole reason Mini exists, touches `vault` once: in a comment.
  *
@@ -53,3 +54,38 @@ export const isMini = FLAVOUR === 'mini'
  * Mini exists is at the top of it.
  */
 export const MINI_ROUTES = ['connect', 'settings', 'skills', 'prompts', 'import'] as const
+
+/** Every screen the full app registers. Mini is the subset in MINI_ROUTES. */
+export const FULL_ROUTES = [
+  'dashboard',
+  'browse',
+  'import',
+  'brain',
+  'connect',
+  'settings',
+  'guide',
+  'skills',
+  'prompts',
+] as const
+
+export type AppRoute = (typeof FULL_ROUTES)[number]
+
+/** Screens this build may render. Order is the Mini sidebar order. */
+export function allowedRoutes(flavour: Flavour): readonly AppRoute[] {
+  return flavour === 'mini' ? MINI_ROUTES : FULL_ROUTES
+}
+
+/**
+ * Where a stored route lands. The store boots on `dashboard`. Mini does not
+ * ship that page, so a route it cannot show falls through to Connect — the
+ * same fallback the shell used when the page registry missed.
+ */
+export function resolveShellRoute(flavour: Flavour, route: string): AppRoute {
+  const allowed = allowedRoutes(flavour)
+  if ((allowed as readonly string[]).includes(route)) return route as AppRoute
+  return MINI_ROUTES[0]
+}
+
+export function initialRoute(flavour: Flavour): AppRoute {
+  return resolveShellRoute(flavour, 'dashboard')
+}

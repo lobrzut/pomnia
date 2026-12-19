@@ -87,8 +87,7 @@ import {
   writeRemoteSkill,
 } from './remoteSkills.js'
 
-/** Mini has no brain of its own, so every target it can have is remote. */
-const IS_MINI = import.meta.env?.MAIN_VITE_POMNIA_FLAVOUR === 'mini'
+import { IS_MINI, MAIN_FLAVOUR, processIdentity, windowFrameFor } from './flavour.js'
 
 import { brainBaseUrl, brainClientsUrl, brainMcpUrl } from '@core/brain/brainTarget.js'
 import { probeTokenRole } from '@core/brain/tokenRole.js'
@@ -711,15 +710,14 @@ function resolveWindowIcon(): string | undefined {
 }
 
 function createWindow(): void {
-  // Mini is two screens wide, not eight. The full app needs room for a
-  // dashboard, a flow diagram and a document importer; Mini shows Connect and
-  // Settings, and at 1180x800 both sit in a column of whitespace.
-  const mini = import.meta.env?.MAIN_VITE_POMNIA_FLAVOUR === 'mini'
+  // Size follows the compile-time flavour, not the Brain target. A full
+  // Desktop pointed at a remote brain stays the wide window.
+  const frame = windowFrameFor(MAIN_FLAVOUR)
   win = new BrowserWindow({
-    width: mini ? 860 : 1180,
-    height: mini ? 700 : 800,
-    minWidth: mini ? 720 : 940,
-    minHeight: mini ? 560 : 640,
+    width: frame.width,
+    height: frame.height,
+    minWidth: frame.minWidth,
+    minHeight: frame.minHeight,
     show: false,
     frame: process.platform !== 'darwin',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
@@ -2811,9 +2809,10 @@ if (!gotSingleInstanceLock) {
  * Set before whenReady: Electron resolves userData on first access, and a
  * later rename leaves anything already read pointing at the old path.
  */
-if (import.meta.env?.MAIN_VITE_POMNIA_FLAVOUR === 'mini') {
-  app.setName('pomnia-mini')
-  app.setPath('userData', join(app.getPath('appData'), 'pomnia-mini'))
+const identity = processIdentity(MAIN_FLAVOUR)
+if (identity.retargetUserData) {
+  app.setName(identity.appName)
+  app.setPath('userData', join(app.getPath('appData'), identity.userDataDirName))
 }
 
 app.whenReady().then(async () => {

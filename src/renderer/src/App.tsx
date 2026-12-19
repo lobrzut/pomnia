@@ -25,7 +25,7 @@ import Onboarding from './pages/Onboarding'
 import HowItWorks from './pages/HowItWorks'
 import FloatingMonitor from './pages/FloatingMonitor'
 import ProfilePreview from './pages/ProfilePreview'
-import { isMini, MINI_ROUTES } from './lib/flavour'
+import { FLAVOUR, allowedRoutes, isMini, MINI_ROUTES, resolveShellRoute } from './lib/flavour'
 import MiniIngest from './pages/MiniIngest'
 import MiniSkills from './pages/MiniSkills'
 import MiniPrompts from './pages/MiniPrompts'
@@ -50,14 +50,14 @@ const ALL_PAGES = {
 } as const
 
 /**
- * Mini ships two screens. Anything else is reachable only through a stale
+ * Mini ships MINI_ROUTES. Anything else is reachable only through a stale
  * route left in storage, so it is removed from the registry rather than just
  * hidden from the sidebar — a page that cannot be navigated to but still
  * renders is a page that will be found by accident.
  */
-const PAGES: Partial<Record<Route, (typeof ALL_PAGES)[keyof typeof ALL_PAGES]>> = isMini
-  ? Object.fromEntries(MINI_ROUTES.map((r) => [r, ALL_PAGES[r]]))
-  : ALL_PAGES
+const PAGES: Partial<Record<Route, (typeof ALL_PAGES)[keyof typeof ALL_PAGES]>> = Object.fromEntries(
+  allowedRoutes(FLAVOUR).map((r) => [r, ALL_PAGES[r]]),
+)
 
 function isFloatingMonitorRoute(): boolean {
   const hash = window.location.hash.replace(/^#/, '')
@@ -179,7 +179,8 @@ export default function App() {
   }, [])
 
   // A build that drops pages can inherit a route pointing at one of them.
-  const Page = PAGES[route] ?? PAGES[MINI_ROUTES[0]]!
+  const shellRoute = resolveShellRoute(FLAVOUR, route)
+  const Page = PAGES[shellRoute] ?? PAGES[MINI_ROUTES[0]]!
 
   return (
     <div

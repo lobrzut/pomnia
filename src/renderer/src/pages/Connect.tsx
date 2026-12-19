@@ -31,6 +31,7 @@ import { assessHealthPayload, type VersionSkewAssessment } from '@core/brain/ver
 import { brainBaseUrl, canEditBrainUrl, committedBrainUrl, resolveBrainTarget } from '@core/brain/brainTarget'
 import { copyUiAfter, finishCopy, renderConnectCommand } from '@core/brain/connectCommand'
 import { isInsecureRemoteHttpUrl } from '@core/brain/transportPolicy'
+import { headerMarkClass } from '../lib/calmChrome'
 import { isMini } from '../lib/flavour'
 import { formatClientVersion } from '../lib/clientVersion'
 import { api } from '../lib/api'
@@ -578,7 +579,7 @@ export default function Connect() {
   return (
     <div className={isMini ? 'mx-auto w-full max-w-3xl' : 'mx-auto max-w-4xl'}>
       <div className={isMini ? 'mb-5 flex items-center gap-4' : 'mb-6 flex items-center gap-3'}>
-        <div className={isMini ? 'flex h-14 w-14 items-center justify-center rounded-2xl accent-grad ring-glow' : 'flex h-11 w-11 items-center justify-center rounded-2xl accent-grad ring-glow'}>
+        <div className={headerMarkClass(isMini)}>
           <Plug className="h-6 w-6 text-white" />
         </div>
         <div>
