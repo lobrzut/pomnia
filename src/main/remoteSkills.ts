@@ -21,6 +21,7 @@ import {
   isSafePromptName,
   isSafeSkillRel,
   promptsFromResponse,
+  REMOTE_SKILLS_PAGE_LIMIT,
   rowsFromResponse,
   summaryFromResponse,
   type RemoteLibraryError,
@@ -129,7 +130,7 @@ export async function listRemoteSkillsIn(
         category: opts.category,
         query: opts.query,
         offset: opts.offset ?? 0,
-        limit: 200,
+        limit: REMOTE_SKILLS_PAGE_LIMIT,
       }),
     )
   } catch (e) {

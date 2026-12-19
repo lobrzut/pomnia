@@ -557,6 +557,8 @@ export interface UiLabels {
   skillsSearchPlaceholder: string
   skillsShowing: (shown: number, total: number) => string
   skillsNoMatch: string
+  /** Next page of a category or a search. One click, one page. */
+  skillsShowMore: string
   skillsBackToCategories: string
   promptsTitle: string
   promptsLead: string
@@ -1615,6 +1617,7 @@ const PL_LABELS: UiLabels = {
   skillsSearchPlaceholder: 'Szukaj po nazwie i opisie…',
   skillsShowing: (shown, total) => `Widać ${shown} z ${total}.`,
   skillsNoMatch: 'Nic nie pasuje.',
+  skillsShowMore: 'Pokaż więcej',
   skillsBackToCategories: 'Wszystkie kategorie',
   promptsTitle: 'Prompty',
   promptsLead: 'Biblioteka na serwerze. Klik kopiuje odwołanie — agent z Pomnią pobierze treść i wstawi argumenty. „Kopiuj treść” to sam tekst, dla agenta bez Pomni.',
@@ -2742,6 +2745,7 @@ const EN_LABELS: UiLabels = {
   skillsSearchPlaceholder: 'Search name and description…',
   skillsShowing: (shown, total) => `Showing ${shown} of ${total}.`,
   skillsNoMatch: 'Nothing matches.',
+  skillsShowMore: 'Show more',
   skillsBackToCategories: 'All categories',
   promptsTitle: 'Prompts',
   promptsLead: 'The library on the server. A click copies a reference — an agent with Pomnia loads the text and fills the arguments. "Copy text" is the text itself, for an agent without Pomnia.',
