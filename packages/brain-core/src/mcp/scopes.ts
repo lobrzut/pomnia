@@ -240,7 +240,7 @@ export function scopeDenialHint(path: string, scope: TokenScope, legacy: boolean
   if (legacy && path.startsWith('/sync')) {
     return (
       `This instance owns the vault (${owner}), so a push here writes the source of truth. ` +
-      'That needs an admin token: `brain-core --add-token <name> --role admin`. ' +
+      'That needs an admin token: `brain-core --add-token <name> --role admin` (install.sh and the container image put `brain-core` on PATH). ' +
       `Missing scope: ${scope}. ` +
       'An agent token can still push to a read-only replica, and may always pull via /sync/manifest + /sync/fetch.'
     )
@@ -248,7 +248,7 @@ export function scopeDenialHint(path: string, scope: TokenScope, legacy: boolean
   if (legacy && path.startsWith('/archive')) {
     return (
       `This instance owns the vault (${owner}), so archive writes need the ${scope} scope. ` +
-      'That needs an admin token: `brain-core --add-token <name> --role admin`.'
+      'That needs an admin token: `brain-core --add-token <name> --role admin` (install.sh and the container image put `brain-core` on PATH).'
     )
   }
   if (path.startsWith('/admin/') && !legacy) {
