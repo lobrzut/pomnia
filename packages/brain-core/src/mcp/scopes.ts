@@ -21,6 +21,8 @@ export const TOKEN_SCOPES = [
   'prompts:write',
   'behaviour:write',
   'tokens:admin',
+  'inbox:write',
+  'inbox:review',
 ] as const
 
 export type TokenScope = (typeof TOKEN_SCOPES)[number]
@@ -28,7 +30,8 @@ export type TokenScope = (typeof TOKEN_SCOPES)[number]
 export type TokenRoleName = 'admin' | 'agent'
 
 /** What an agent token could already do before scopes existed. */
-export const AGENT_DEFAULT_SCOPES: readonly TokenScope[] = ['mcp:read', 'notes:write']
+/** MCP read, the note writes an agent already had, and appending to the inbox. */
+export const AGENT_DEFAULT_SCOPES: readonly TokenScope[] = ['mcp:read', 'notes:write', 'inbox:write']
 
 /** What an admin token could already do: every route this server gates. */
 export const ADMIN_DEFAULT_SCOPES: readonly TokenScope[] = [...TOKEN_SCOPES]
@@ -47,6 +50,7 @@ export const MINI_TOKEN_SCOPES: readonly TokenScope[] = [
   'skills:write',
   'prompts:write',
   'mcp:read',
+  'inbox:review',
 ]
 
 const SCOPE_SET = new Set<string>(TOKEN_SCOPES)
@@ -131,6 +135,7 @@ export function isExpired(expiresAt: string | undefined, now: number): boolean {
 const NOTE_WRITE_TOOLS = new Set(['save_conversation', 'checkpoint_session', 'memory'])
 
 export function mcpToolWriteScope(name: string): TokenScope | null {
+  if (name === 'inbox_append') return 'inbox:write'
   return NOTE_WRITE_TOOLS.has(name) ? 'notes:write' : null
 }
 
@@ -205,6 +210,9 @@ function requiredScope(
   if (path === '/admin/tokens' || path.startsWith('/admin/tokens/')) {
     return { scope: 'tokens:admin', legacy: false }
   }
+  if (path === '/admin/inbox' || path.startsWith('/admin/inbox/')) {
+    return { scope: 'inbox:review', legacy: false }
+  }
   if (path.startsWith('/admin/')) return 'unrestricted'
   return null
 }
@@ -248,7 +256,8 @@ export function scopeDenialHint(path: string, scope: TokenScope, legacy: boolean
       scope === 'skills:write' ||
       scope === 'prompts:write' ||
       scope === 'behaviour:write' ||
-      scope === 'tokens:admin'
+      scope === 'tokens:admin' ||
+      scope === 'inbox:review'
     if (narrowed) return `Missing scope ${scope}.`
     return (
       `Missing scope ${scope}. This route is not covered by a narrower scope — ` +

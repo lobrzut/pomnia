@@ -133,7 +133,10 @@ describe('token roles on a brain this server owns', () => {
     expect(admin.status).toBe(200)
     expect(missing.status).toBe(401)
     expect(wrong.status).toBe(401)
-    expect(agent.body).toContain('forbidden')
+    // Scope checks replaced the old admin-role gate. An agent token is still
+    // refused; the body now names the missing grant instead of `forbidden`.
+    expect(agent.body).toContain('missing_scope')
+    expect(agent.body).toContain('tokens:admin')
     expect(agent.body).not.toContain(agentToken)
     expect(missing.body).not.toContain(adminToken)
   })

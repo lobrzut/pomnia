@@ -14,7 +14,7 @@ A token may carry `scopes` and `expiresAt`. Rows written before scopes existed h
 | Role, no `scopes` field | Grant |
 |---|---|
 | `admin` | every scope |
-| `agent` (and a row with no role) | `mcp:read`, `notes:write` |
+| `agent` (and a row with no role) | `mcp:read`, `notes:write`, `inbox:write` |
 
 `notes:write` is the MCP write tools an agent already had: `save_conversation`, `checkpoint_session`, `memory`. An explicit `scopes` array replaces the role default. It does not add to it. An unknown scope name is not a grant. A token whose scopes are all unknown, or whose `expiresAt` is past or unparseable, is 401 — the same answer as a token the server has never seen. A known token that lacks the scope for the route is 403 with `missing_scope`. Sync and archive writes on a vault this server owns still use `error: write_needs_admin` as well, so an older client keeps its message.
 
@@ -27,6 +27,8 @@ A token may carry `scopes` and `expiresAt`. Rows written before scopes existed h
 | `prompts:write` | `/admin/prompts` |
 | `behaviour:write` | `/admin/behaviour` |
 | `tokens:admin` | `/admin/tokens` (list, create, revoke) |
+| `inbox:write` | MCP `inbox_append` only. No overwrite, no delete, no accept |
+| `inbox:review` | `GET /admin/inbox`, accept into notes or sessions, discard |
 
 Settings, accounts, vault claim, distill and reindex are not a narrower scope. They need a token that holds every scope (a legacy admin token, or an explicit list of all of them).
 
@@ -39,7 +41,7 @@ Issuing: `POST /admin/tokens` accepts `scopes` and `expiresAt`. `GET` lists the 
 Pasting an admin token on a server that answers `whoami`:
 
 1. Mint an agent token (role default, no extra scopes) and put it in the field. That is the token written into MCP configs.
-2. Mint a second token with exactly `notes:write`, `vault:sync`, `behaviour:write`, `skills:write`, `prompts:write`, `mcp:read`. Store that as `replicaToken` and set `replicaIsScoped`.
+2. Mint a second token with exactly `notes:write`, `vault:sync`, `behaviour:write`, `skills:write`, `prompts:write`, `mcp:read`, `inbox:review`. Store that as `replicaToken` and set `replicaIsScoped`. It can review the agent inbox. It cannot append to it, and it cannot mint tokens.
 3. Do not keep the pasted admin token.
 
 If the scoped mint fails, the paste stays in `replicaToken` and `replicaIsScoped` is false. That is the same path an older server always takes: `GET /mcp/whoami` is not a scope document, `GET /admin/tokens` returning 200 means the paste is admin, and Mini keeps it.

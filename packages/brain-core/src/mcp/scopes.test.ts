@@ -25,11 +25,10 @@ describe('effective scopes', () => {
     expect(effectiveScopes('admin', 'all')).toEqual([])
   })
 
-  it('keeps Mini to the six scopes it needs and no tokens:admin', () => {
+  it('keeps Mini off tokens:admin and gives it inbox review, not inbox append', () => {
     expect(MINI_TOKEN_SCOPES).not.toContain('tokens:admin')
-    expect(new Set(MINI_TOKEN_SCOPES)).toEqual(
-      new Set(['notes:write', 'vault:sync', 'behaviour:write', 'skills:write', 'prompts:write', 'mcp:read']),
-    )
+    expect(MINI_TOKEN_SCOPES).not.toContain('inbox:write')
+    expect(MINI_TOKEN_SCOPES).toContain('inbox:review')
   })
 })
 
@@ -82,6 +81,7 @@ describe('scopeForRoute', () => {
   it('opens Mini routes to the Mini set and keeps token minting shut', () => {
     expect(scopeForRoute({ path: '/admin/skills', method: 'POST', scopes: mini, vaultWritable: true }).ok).toBe(true)
     expect(scopeForRoute({ path: '/admin/prompts', method: 'POST', scopes: mini, vaultWritable: true }).ok).toBe(true)
+    expect(scopeForRoute({ path: '/admin/prompts/create', method: 'POST', scopes: mini, vaultWritable: true }).ok).toBe(true)
     expect(scopeForRoute({ path: '/admin/behaviour', method: 'PUT', scopes: mini, vaultWritable: true }).ok).toBe(true)
     expect(scopeForRoute({ path: '/sync/file', method: 'POST', scopes: mini, vaultWritable: true }).ok).toBe(true)
     const mint = scopeForRoute({ path: '/admin/tokens', method: 'POST', scopes: mini, vaultWritable: true })

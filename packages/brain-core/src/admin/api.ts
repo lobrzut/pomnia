@@ -19,6 +19,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { join } from 'node:path'
 
 import {
   createPrompt,
@@ -34,6 +35,7 @@ import {
 } from './library.js'
 import { runListSkills } from '../mcp/tools/skills.js'
 import { COLOR_SCHEMES, isColorScheme, readSettings, validateEmbedModel, validateOllamaUrl, writeSettings } from './settings.js'
+import { acceptInbox, discardInbox, listInbox } from '../inbox/store.js'
 import { parseExpiresAt } from '../mcp/scopes.js'
 import { createToken, readTokens, revokeToken, summarise } from './tokens.js'
 import {
@@ -106,6 +108,11 @@ export interface AdminDeps {
    */
   skillsRoot(): string
   vaultRoot(): string
+  /**
+   * Index a note that was just accepted out of the inbox. Absent in tests
+   * that do not boot the embedder; the file is still on disk for the next reindex.
+   */
+  indexAccepted?(absPath: string, text: string): Promise<void>
 }
 
 export interface RuntimeSettings {
@@ -503,6 +510,47 @@ export async function handleAdmin(req: AdminRequest, deps: AdminDeps): Promise<A
     const r = deletePrompt(root, name)
     if (!('error' in r)) audit(req.actor, `deleted prompt ${name}`)
     return libraryResult(r)
+  }
+
+  // ── agent inbox (review) ────────────────────────────────────────────────
+  //
+  // Agents append through MCP. This is the only door that promotes an item
+  // into the searchable vault, or deletes it. inbox:review, not inbox:write.
+  if (path === '/admin/inbox' && method === 'GET') {
+    const root = deps.vaultRoot()
+    if (!root) return j(503, { error: 'no_vault' })
+    return j(200, { items: await listInbox(root) })
+  }
+
+  if (path === '/admin/inbox/accept' && method === 'POST') {
+    const root = deps.vaultRoot()
+    if (!root) return j(503, { error: 'no_vault' })
+    const b = (req.body ?? {}) as { id?: unknown; dest?: unknown }
+    const dest = b.dest === 'notes' || b.dest === 'sessions' ? b.dest : null
+    if (!dest) return j(400, { error: 'invalid_dest', detail: 'dest must be notes or sessions' })
+    const r = await acceptInbox(root, String(b.id ?? ''), dest)
+    if (!r.ok) return j(r.error === 'not_found' ? 404 : 400, r)
+    let indexed = false
+    if (deps.indexAccepted) {
+      try {
+        await deps.indexAccepted(join(root, r.path), r.text)
+        indexed = true
+      } catch (e) {
+        audit(req.actor, `inbox accept index failed: ${(e as Error).message}`)
+      }
+    }
+    audit(req.actor, `accepted inbox ${r.id} → ${r.path}`)
+    return j(200, { ok: true, id: r.id, path: r.path, indexed })
+  }
+
+  if (path === '/admin/inbox/discard' && method === 'POST') {
+    const root = deps.vaultRoot()
+    if (!root) return j(503, { error: 'no_vault' })
+    const b = (req.body ?? {}) as { id?: unknown }
+    const r = await discardInbox(root, String(b.id ?? ''))
+    if (!r.ok) return j(r.error === 'not_found' ? 404 : 400, r)
+    audit(req.actor, `discarded inbox ${r.id}`)
+    return j(200, { ok: true, id: r.id })
   }
 
   return j(404, { error: 'not_found' })

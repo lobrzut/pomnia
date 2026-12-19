@@ -27,6 +27,8 @@ so a remote brain and a desktop brain never fight over one port.
 | `library_status` | Index counts and a sample of files. |
 | `list_skills` / `get_skill` / `list_cli_skills` | The user's skills and the CLI skill catalogue. |
 | `list_prompts` / `get_prompt` | The user's reusable prompts, with arguments filled in. |
+| `inbox_append` | Append-only session summary under `vault/inbox/`. Data, not a skill. Needs `inbox:write`. |
+| `inbox_list` / `inbox_read` | The queue, for a token with `mcp:read`. Accepting is `/admin/inbox`, scope `inbox:review`. |
 
 ## HTTP endpoints
 

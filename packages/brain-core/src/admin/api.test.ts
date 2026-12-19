@@ -208,7 +208,7 @@ describe('tokens', () => {
     const list = await call('GET', '/admin/tokens')
     const row = (list.body as { tokens: { name: string; scopes: string[]; implicitScopes: boolean }[] }).tokens[0]
     expect(row.implicitScopes).toBe(true)
-    expect(row.scopes).toEqual(['mcp:read', 'notes:write'])
+    expect(row.scopes).toEqual(['mcp:read', 'notes:write', 'inbox:write'])
   })
 
   it('defaults a new token to agent unless admin is asked for', async () => {

@@ -144,7 +144,7 @@ describe('scopes and expiry on the gate', () => {
   it('reports the role default when the file has no scopes field', async () => {
     const r = await gate().check(req('btk_agent'))
     expect(r.ok).toBe(true)
-    expect(r.scopes).toEqual(['mcp:read', 'notes:write'])
+    expect(r.scopes).toEqual(['mcp:read', 'notes:write', 'inbox:write'])
     const admin = await gate().check(req('btk_admin'))
     expect(admin.scopes).toContain('tokens:admin')
     expect(admin.scopes).toContain('vault:sync')

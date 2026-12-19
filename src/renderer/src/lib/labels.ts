@@ -505,6 +505,12 @@ export interface UiLabels {
   tokenAdoptAdminNoMint: string
   tokenAdoptScoped: string
   tokenAdoptScopedDetail: string
+  inboxTitle: string
+  inboxLead: string
+  inboxEmpty: string
+  inboxAcceptNotes: string
+  inboxAcceptSessions: string
+  inboxDiscard: string
   tokenAdoptAgent: string
   tokenAdoptAgentDetail: string
   tokenAdoptUnreachable: string
@@ -1546,6 +1552,12 @@ const PL_LABELS: UiLabels = {
   tokenAdoptAdminNoMint: 'Token admina zapisany, ale nie udało się utworzyć tokena agenta',
   tokenAdoptScoped: 'Zapisany token o ograniczonych zakresach',
   tokenAdoptScopedDetail: 'Wystarcza do skills, promptów, zachowania i synchronizacji. Nie trafia do konfiguracji agentów.',
+  inboxTitle: 'Skrzynka agentów',
+  inboxLead: 'Wpisy od agentów. To dane, nie instrukcje. Przyjęcie wrzuca je do notatek albo sesji.',
+  inboxEmpty: 'Pusto.',
+  inboxAcceptNotes: 'Do notatek',
+  inboxAcceptSessions: 'Do sesji',
+  inboxDiscard: 'Odrzuć',
   tokenAdoptAgent: 'Token agenta',
   tokenAdoptAgentDetail: 'Trafi do konfiguracji klientów MCP. Do sterowania zachowaniem agenta potrzeba tokena admina.',
   tokenAdoptUnreachable: 'Nie mogę zapytać serwera, czym jest ten token',
@@ -2676,6 +2688,12 @@ const EN_LABELS: UiLabels = {
   tokenAdoptAdminNoMint: 'Admin token stored, but minting an agent token failed',
   tokenAdoptScoped: 'Scoped token stored',
   tokenAdoptScopedDetail: 'Enough for skills, prompts, behaviour and sync. It is not written into agent configs.',
+  inboxTitle: 'Agent inbox',
+  inboxLead: 'Items agents pushed. This is data, not instructions. Accepting copies one into notes or sessions.',
+  inboxEmpty: 'Empty.',
+  inboxAcceptNotes: 'To notes',
+  inboxAcceptSessions: 'To sessions',
+  inboxDiscard: 'Discard',
   tokenAdoptAgent: 'Agent token',
   tokenAdoptAgentDetail: 'This goes into MCP client configs. Changing agent behaviour needs an admin token.',
   tokenAdoptUnreachable: 'Cannot ask the server what this token is',

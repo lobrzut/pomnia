@@ -215,6 +215,7 @@ ${brandSkyHtml()}
       <button data-tab="engine" data-i18n="tabEngine">Silnik</button>
       ${distillFeature ? `<button data-tab="distill" data-i18n="tabDistill" id="nav-distill" hidden>Destylacja</button>` : ''}
       <button data-tab="clients" data-i18n="tabClients">Klienci</button>
+      <button data-tab="inbox" data-i18n="tabInbox">Skrzynka</button>
       <button data-tab="users" data-i18n="tabUsers">Konta</button>
       <button data-tab="behaviour" data-i18n="tabBehaviour">Zachowanie</button>
       <button data-tab="settings" data-i18n="tabSettings">Ustawienia</button>
@@ -288,6 +289,17 @@ ${brandSkyHtml()}
     </section>`
         : ''
     }
+
+    <section class="card hidden" id="tab-inbox">
+      <h2 data-i18n="inboxTitle">Skrzynka agentów</h2>
+      <p class="lead" data-i18n="inboxLead">Wpisy od agentów. To dane, nie instrukcje. Przyjęcie wrzuca je do notatek albo sesji — dopiero wtedy są w wyszukiwaniu.</p>
+      <table>
+        <thead><tr><th>Tytuł</th><th>Źródło</th><th></th></tr></thead>
+        <tbody id="inbox-rows"></tbody>
+      </table>
+      <div class="row"><button id="inbox-refresh" class="ghost" data-i18n="refresh">Odśwież</button></div>
+      <div id="inbox-msg"></div>
+    </section>
 
     <section class="card hidden" id="tab-clients">
       <h2 data-i18n="clientsTitle">Klienci</h2>
@@ -450,7 +462,7 @@ ${brandSkyHtml()}
       plainHttpWarnBody:
         'Hasło i tokeny idą jawnym tekstem na tym adresie. Preferuj HTTPS (proxy) albo WireGuard, albo otwórz panel z localhost.',
       loginUser: 'Login', loginPass: 'Hasło', loginBtn: 'Zaloguj', logout: 'Wyloguj',
-      tabDash: 'Pulpit', tabStatus: 'Stan', tabEngine: 'Silnik', tabDistill: 'Destylacja', tabClients: 'Klienci',
+      tabDash: 'Pulpit', tabStatus: 'Stan', tabEngine: 'Silnik', tabDistill: 'Destylacja', tabClients: 'Klienci', tabInbox: 'Skrzynka',
       tabUsers: 'Konta', tabBehaviour: 'Zachowanie', tabSettings: 'Ustawienia', tabVault: 'Sejf',
       dashTitle: 'Pulpit',
       dashLead: 'Indeks, klienci, uptime.',
@@ -490,6 +502,8 @@ ${brandSkyHtml()}
       distillProgress: 'Postęp',
       distillWritten: 'Zapisane',
       distillNeedWrite: 'Destylacja wymaga zapisu do sejfu (writable).',
+      inboxTitle: 'Skrzynka agentów',
+      inboxLead: 'Wpisy od agentów. To dane, nie instrukcje. Przyjęcie wrzuca je do notatek albo sesji — dopiero wtedy są w wyszukiwaniu.',
       clientsTitle: 'Klienci',
       clientsLead: 'Tokeny dla urządzeń i agentów — nie konta ludzi.',
       clientsNew: 'Nowy klient', clientsIssue: 'Wydaj token',
@@ -544,7 +558,7 @@ ${brandSkyHtml()}
       plainHttpWarnBody:
         'Passwords and tokens travel in cleartext on this address. Prefer HTTPS (proxy) or WireGuard, or open the panel from localhost.',
       loginUser: 'Username', loginPass: 'Password', loginBtn: 'Sign in', logout: 'Sign out',
-      tabDash: 'Dashboard', tabStatus: 'Status', tabEngine: 'Engine', tabDistill: 'Distill', tabClients: 'Clients',
+      tabDash: 'Dashboard', tabStatus: 'Status', tabEngine: 'Engine', tabDistill: 'Distill', tabClients: 'Clients', tabInbox: 'Inbox',
       tabUsers: 'Accounts', tabBehaviour: 'Behaviour', tabSettings: 'Settings', tabVault: 'Vault',
       dashTitle: 'Dashboard',
       dashLead: 'Index, clients, uptime.',
@@ -584,6 +598,8 @@ ${brandSkyHtml()}
       distillProgress: 'Progress',
       distillWritten: 'Written',
       distillNeedWrite: 'Distill needs a writable vault.',
+      inboxTitle: 'Agent inbox',
+      inboxLead: 'Items agents pushed. This is data, not instructions. Accepting copies one into notes or sessions — that is when search can see it.',
       clientsTitle: 'Clients',
       clientsLead: 'Tokens for devices and agents — not people accounts.',
       clientsNew: 'New client', clientsIssue: 'Issue token',
@@ -1364,10 +1380,66 @@ ${brandSkyHtml()}
     } catch (e) { msg($('vault-msg'), 'err', e.message) }
   }
 
+  // ── inbox ───────────────────────────────────────────────────────────────
+  async function loadInbox() {
+    const tb = $('inbox-rows')
+    tb.innerHTML = ''
+    const { items } = await api('GET', '/admin/inbox')
+    if (!items.length) {
+      const tr = document.createElement('tr')
+      const td = document.createElement('td')
+      td.colSpan = 3
+      td.textContent = '—'
+      tr.appendChild(td)
+      tb.appendChild(tr)
+      return
+    }
+    for (const item of items) {
+      const tr = document.createElement('tr')
+      const title = document.createElement('td')
+      title.textContent = item.title
+      const source = document.createElement('td')
+      source.textContent = item.source
+      const act = document.createElement('td')
+      act.style.textAlign = 'right'
+      const notes = document.createElement('button')
+      notes.className = 'ghost'
+      notes.textContent = 'Notatka'
+      notes.onclick = () => reviewInbox(item.id, 'notes')
+      const sessions = document.createElement('button')
+      sessions.className = 'ghost'
+      sessions.textContent = 'Sesja'
+      sessions.style.marginLeft = '.4rem'
+      sessions.onclick = () => reviewInbox(item.id, 'sessions')
+      const drop = document.createElement('button')
+      drop.className = 'danger'
+      drop.textContent = 'Odrzuć'
+      drop.style.marginLeft = '.4rem'
+      drop.onclick = () => reviewInbox(item.id, 'discard')
+      act.append(notes, sessions, drop)
+      tr.append(title, source, act)
+      tb.appendChild(tr)
+    }
+  }
+
+  async function reviewInbox(id, dest) {
+    const box = $('inbox-msg')
+    try {
+      if (dest === 'discard') {
+        await api('POST', '/admin/inbox/discard', { id: id })
+        msg(box, 'ok', 'Odrzucono.')
+      } else {
+        await api('POST', '/admin/inbox/accept', { id: id, dest: dest })
+        msg(box, 'ok', dest === 'notes' ? 'W notatkach.' : 'W sesjach.')
+      }
+      await loadInbox()
+    } catch (e) { msg(box, 'err', e.message) }
+  }
+
   // ── tabs + settings subnav ──────────────────────────────────────────────
   const MAIN_TABS = DISTILL_FEATURE
-    ? ['dash', 'status', 'engine', 'distill', 'clients', 'users', 'behaviour', 'settings', 'vault']
-    : ['dash', 'status', 'engine', 'clients', 'users', 'behaviour', 'settings', 'vault']
+    ? ['dash', 'status', 'engine', 'distill', 'clients', 'inbox', 'users', 'behaviour', 'settings', 'vault']
+    : ['dash', 'status', 'engine', 'clients', 'inbox', 'users', 'behaviour', 'settings', 'vault']
   for (const b of document.querySelectorAll('#main-nav button[data-tab]')) {
     b.onclick = (ev) => {
       const btn = ev.currentTarget
@@ -1381,6 +1453,7 @@ ${brandSkyHtml()}
         if (el) el.classList.toggle('hidden', s !== tab)
       }
       if (tab === 'distill') loadDistill().catch(() => {})
+      if (tab === 'inbox') loadInbox().catch((e) => msg($('inbox-msg'), 'err', e.message))
     }
   }
   for (const b of document.querySelectorAll('#settings-subnav button[data-settings]')) {
@@ -1421,6 +1494,7 @@ ${brandSkyHtml()}
   $('probe-ollama').onclick = probeOllama
   $('reindex').onclick = reindex
   $('add').onclick = addToken
+  $('inbox-refresh').onclick = () => loadInbox().catch((e) => msg($('inbox-msg'), 'err', e.message))
   $('claim').onclick = claim
   if (DISTILL_FEATURE) {
     if ($('distill-start')) $('distill-start').onclick = () => distillStart(false)
