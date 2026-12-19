@@ -35,6 +35,7 @@ import clsx from 'clsx'
 
 import { referenceForAgent } from '@core/brain/agentReference'
 
+import { isMini } from '../lib/flavour'
 import { Button, GlassCard } from './ui'
 import { uiLabels } from '../lib/labels'
 import { useStore } from '../store/useStore'
@@ -102,7 +103,10 @@ export function ListSection({
   const isEmpty = empty !== undefined && (count === 0 || children === undefined)
   return (
     <GlassCard className="overflow-hidden p-0">
-      <div className="border-b border-white/5 px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-ink-faint">
+      <div className={clsx(
+        'border-b border-white/5 font-semibold uppercase tracking-wider text-ink-faint',
+        isMini ? 'px-4 py-2.5 text-[11px]' : 'px-3 py-2 text-[10px]',
+      )}>
         {title}
         {count !== undefined && ` · ${count}`}
       </div>
@@ -191,7 +195,8 @@ export function ListRow({
   return (
     <div
       className={clsx(
-        'group flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1.5 border-b border-white/5 px-3 py-2.5 last:border-0',
+        'group flex min-w-0 flex-wrap items-start border-b border-white/5 last:border-0',
+        isMini ? 'gap-x-3 gap-y-2 px-4 py-3.5' : 'gap-x-3 gap-y-1.5 px-3 py-2.5',
         activate && 'cursor-pointer hover:bg-white/[0.03]',
       )}
       onClick={activate ? () => activate() : undefined}
@@ -217,7 +222,7 @@ export function ListRow({
       )}
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-sm font-semibold text-ink">{title}</span>
+          <span className={clsx('truncate font-semibold text-ink', isMini ? 'text-[15px]' : 'text-sm')}>{title}</span>
           {copyText &&
             (copied ? (
               <Check className="h-3 w-3 shrink-0 text-mint" />
@@ -227,7 +232,7 @@ export function ListRow({
               <Copy className="h-3 w-3 shrink-0 text-ink-faint opacity-0 transition-opacity group-hover:opacity-100" />
             ))}
         </div>
-        <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-ink-dim">{subtitle || '—'}</p>
+        <p className={clsx('mt-0.5 line-clamp-2 leading-snug text-ink-dim', isMini ? 'text-[13px]' : 'text-[11px]')}>{subtitle || '—'}</p>
         {facts.length > 0 && (
           <div className="mt-1 flex min-w-0 flex-wrap gap-x-3 gap-y-0 text-[10px] text-ink-faint">
             {facts.map((f) => (
@@ -244,7 +249,10 @@ export function ListRow({
             key={a.label}
             type="button"
             title={a.label}
-            className="no-drag inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium text-iris hover:bg-white/5 hover:text-cyan"
+            className={clsx(
+              'no-drag inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg font-medium text-iris hover:bg-white/5 hover:text-cyan',
+              isMini ? 'px-2.5 py-1.5 text-[13px]' : 'px-2 py-1 text-[11px]',
+            )}
             onClick={(e) => {
               e.stopPropagation()
               a.onClick()
@@ -258,7 +266,10 @@ export function ListRow({
           <button
             type="button"
             title={labels.rowCopyText}
-            className="no-drag inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium text-iris hover:bg-white/5 hover:text-cyan"
+            className={clsx(
+              'no-drag inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg font-medium text-iris hover:bg-white/5 hover:text-cyan',
+              isMini ? 'px-2.5 py-1.5 text-[13px]' : 'px-2 py-1 text-[11px]',
+            )}
             onClick={(e) => {
               e.stopPropagation()
               void copy(copyBody)
@@ -273,7 +284,8 @@ export function ListRow({
             type="button"
             title={armed ? (confirmLabel ?? 'Confirm') : (deleteLabel ?? 'Delete')}
             className={clsx(
-              'no-drag inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium',
+              'no-drag inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg font-medium',
+              isMini ? 'px-2.5 py-1.5 text-[13px]' : 'px-2 py-1 text-[11px]',
               armed
                 ? 'bg-rose/15 text-rose'
                 : 'text-ink-faint hover:bg-white/5 hover:text-rose',

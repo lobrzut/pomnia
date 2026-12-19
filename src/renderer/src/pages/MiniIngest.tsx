@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, Cpu, Download, FileUp, Send, Trash2, UploadCloud } from 'lucide-react'
 
-import { Button, GlassCard, Input, Spinner, Toggle } from '../components/ui'
+import { Button, GlassCard, Input, Spinner } from '../components/ui'
 import { BookSkillCard } from '../components/BookSkillCard'
 import { Hint } from '../components/Hint'
 import { api } from '../lib/api'
@@ -168,14 +168,14 @@ export default function MiniIngest() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl">
-      <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-2xl accent-grad ring-glow">
+    <div className="mx-auto w-full max-w-3xl">
+      <div className="mb-5 flex items-center gap-4">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl accent-grad ring-glow">
           <UploadCloud className="h-6 w-6 text-white" />
         </div>
         <div>
           <h1 className="text-[26px] font-bold tracking-tight text-grad">{labels.ingestTitle}</h1>
-          <p className="text-sm text-ink-dim">{labels.ingestLead}</p>
+          <p className="mt-1 text-[15px] leading-snug text-ink-dim">{labels.ingestLead}</p>
         </div>
       </div>
 
@@ -315,12 +315,12 @@ export default function MiniIngest() {
         className={`mb-5 rounded-2xl transition-shadow ${dragging ? 'ring-2 ring-iris/60' : ''}`}
       >
       <GlassCard className="p-5">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-col items-start gap-3">
           <Button onClick={() => void pick()} disabled={parsing || sending}>
             {parsing ? <Spinner className="h-4 w-4" /> : <FileUp className="h-4 w-4" />}
             {labels.ingestPick}
           </Button>
-          <span className="text-[11px] text-ink-faint">
+          <span className="text-[13px] leading-relaxed text-ink-dim">
             {/* Four seconds a page, measured. A whole book is ten minutes,
                 and ten minutes of a spinner looks like a hang. */}
             {progress
@@ -355,12 +355,15 @@ export default function MiniIngest() {
       </div>
 
       <GlassCard className="p-5">
-        <p className="mb-3 text-xs text-ink-dim">
-          {staged > 0 ? labels.ingestStaged(staged) : labels.ingestNothingStaged}
-          {staged > 0 && ` · ${labels.ingestBytes(bytes)}`}
-          {/* Only after a real upload has been timed. Before that, saying
-              nothing is the honest answer. */}
-          {staged > 0 && (eta === null ? ` · ${labels.ingestEtaUnknown}` : ` · ${labels.ingestEta(eta)}`)}
+        <p className="mb-3 flex items-center gap-1.5 text-xs text-ink-dim">
+          <span>
+            {staged > 0 ? labels.ingestStaged(staged) : labels.ingestNothingStaged}
+            {staged > 0 && ` · ${labels.ingestBytes(bytes)}`}
+            {/* Only after a real upload has been timed. Before that, saying
+                nothing is the honest answer. */}
+            {staged > 0 && (eta === null ? ` · ${labels.ingestEtaUnknown}` : ` · ${labels.ingestEta(eta)}`)}
+          </span>
+          <Hint text={labels.ingestSendHint} />
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <Button onClick={() => void send()} disabled={sending || parsing || staged === 0}>
@@ -386,9 +389,6 @@ export default function MiniIngest() {
               : lastPush.text}
           </div>
         )}
-        {/* Staging survives a failed send on purpose: retrying should not mean
-            parsing a 400-page PDF a second time. */}
-        <p className="mt-3 text-[11px] leading-relaxed text-ink-faint">{labels.ingestSendHint}</p>
       </GlassCard>
     </div>
   )

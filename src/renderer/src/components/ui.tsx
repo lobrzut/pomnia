@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Pomnia
+import { useState, type ReactNode } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { AlertTriangle, CheckCircle2, Info, Loader2, X, XCircle } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { AlertTriangle, CheckCircle2, ChevronDown, Info, Loader2, X, XCircle } from 'lucide-react'
 import clsx from 'clsx'
+import { isMini } from '../lib/flavour'
 import { useStore } from '../store/useStore'
 
 export function GlassCard({
@@ -64,7 +65,8 @@ export function Button({
       onClick={onClick}
       disabled={disabled}
       className={clsx(
-        'no-drag relative inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed',
+        'no-drag relative inline-flex items-center justify-center gap-2 font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed',
+        isMini ? 'min-h-11 rounded-2xl px-5 text-[15px]' : 'rounded-xl px-4 py-2.5 text-sm',
         variant === 'primary' && 'accent-grad text-white shadow-[0_10px_30px_-10px_#34d399cc]',
         variant === 'soft' && 'bg-white/8 text-ink hover:bg-white/14 border border-white/10',
         variant === 'ghost' && 'text-ink-dim hover:text-ink hover:bg-white/6',
@@ -112,7 +114,8 @@ export function Toggle({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={clsx(
-        'no-drag relative h-6 w-11 shrink-0 rounded-full transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-40',
+        'no-drag relative shrink-0 rounded-full transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-40',
+        isMini ? 'h-7 w-[3.25rem]' : 'h-6 w-11',
         checked
           ? 'bg-mint shadow-[inset_0_1px_2px_#0003,0_0_14px_-3px_#34d399b3]'
           : 'bg-white/10 shadow-[inset_0_1px_3px_#0006] ring-1 ring-inset ring-white/10'
@@ -120,9 +123,12 @@ export function Toggle({
     >
       <motion.span
         aria-hidden
-        animate={{ x: checked ? 22 : 2 }}
+        animate={{ x: checked ? (isMini ? 26 : 22) : 2 }}
         transition={{ type: 'spring', stiffness: 550, damping: 32 }}
-        className="absolute left-0 top-0.5 h-5 w-5 rounded-full bg-white shadow-[0_1px_3px_#0006]"
+        className={clsx(
+          'absolute left-0 top-0.5 rounded-full bg-white shadow-[0_1px_3px_#0006]',
+          isMini ? 'h-6 w-6' : 'h-5 w-5',
+        )}
       />
     </button>
   )
@@ -152,6 +158,35 @@ export function ProgressBar({ value, indeterminate }: { value?: number; indeterm
   )
 }
 
+/** A short disclosure. The control stays on the page; the note opens on request. */
+export function Disclosure({
+  label,
+  hideLabel,
+  children,
+  className,
+}: {
+  label: string
+  hideLabel: string
+  children: ReactNode
+  className?: string
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className={className}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="no-drag inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-dim transition-colors hover:text-ink"
+        aria-expanded={open}
+      >
+        <ChevronDown className={clsx('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} />
+        {open ? hideLabel : label}
+      </button>
+      {open && <div className="mt-3 space-y-3">{children}</div>}
+    </div>
+  )
+}
+
 export function Field({
   label,
   children
@@ -172,7 +207,8 @@ export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
     <input
       {...props}
       className={clsx(
-        'no-drag w-full rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-iris/60 focus:ring-2 focus:ring-iris/20',
+        'no-drag w-full border border-white/10 bg-black/30 text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-iris/60 focus:ring-2 focus:ring-iris/20',
+        isMini ? 'min-h-12 rounded-2xl px-4 text-base' : 'rounded-xl px-3.5 py-2.5 text-sm',
         props.className
       )}
     />

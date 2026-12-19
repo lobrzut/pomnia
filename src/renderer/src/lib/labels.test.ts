@@ -167,6 +167,10 @@ describe('uiLabels', () => {
     expect(labels.dashboardLead).not.toMatch(/wszystkich/i)
     expect(labels.strategyHybrid).toBe('czaty + config')
     expect(labels.strategySnapshot).toBe('tylko config')
+    expect(labels.navConnect).toBe('Podłącz')
+    expect(labels.connectRefresh).toBe('Odśwież')
+    expect(labels.connectServerMini).toBe('Serwer')
+    expect(labels.showMore).toBe('Więcej')
     expect(labels.agentPromptCopy).toBe('Kopiuj polecenie')
     expect(labels.agentPromptSecret).toBe(
       'Token nie jest w tej treści — agent czyta go z pliku.',
@@ -215,17 +219,17 @@ describe('uiLabels', () => {
 
   it('exposes handshake proof-phrase labels in Polish', () => {
     const labels = uiLabels()
-    expect(labels.handshake).toBe('Handshake')
+    expect(labels.handshake).toBe('Powitanie')
     expect(labels.handshakePhrase).toBe('Fraza dowodu')
     expect(labels.handshakePhraseSave).toBe('Zapisz frazę')
-    expect(labels.handshakePhraseSaved).toBe('Fraza Handshake zaktualizowana')
+    expect(labels.handshakePhraseSaved).toBe('Fraza powitania zapisana')
     expect(labels.handshakePhrasePreview('OK to Go Go Go')).toContain('OK to Go Go Go')
-    expect(labels.handshakeEnabled).toBe('Handshake')
+    expect(labels.handshakeEnabled).toBe('Powitanie')
     expect(labels.handshakeEnabledHint).toContain('pierwszą odpowiedź')
     expect(labels.handshakePhraseHint).toContain('dowód')
-    expect(labels.handshakeRefreshHint).toContain('Connect')
+    expect(labels.handshakeRefreshHint).toContain('Podłącz')
     expect(labels.autoCheckpoint).toBe('Kontynuacja sesji')
-    expect(labels.autoCheckpointEnabled).toBe('Auto-checkpoint')
+    expect(labels.autoCheckpointEnabled).toBe('Zapis postępów')
     expect(labels.autoCheckpointEnabledHint).toContain('checkpoint_session')
     expect(labels.agentBrainModeBriefWrite).toContain('Zapisz')
     expect(labels.profilePreviewCopy).toBe('Kopiuj')

@@ -661,6 +661,28 @@ export interface UiLabels {
   /** Mini's page lead: one instruction, not seven client recipes. */
   connectPageLeadMini: string
   connectPageLead: string
+  /** Disclosure that holds paths, warnings and other notes. */
+  showMore: string
+  showLess: string
+  connectServerMini: string
+  connectAddressLabel: string
+  connectTokenLabel: string
+  connectTokenPlaceholderMini: string
+  connectStatusConnected: string
+  connectStatusOffline: string
+  connectStatusOther: string
+  connectRefresh: string
+  connectCountNotes: (n: number) => string
+  connectCountSessions: (n: number) => string
+  connectCountDocs: (n: number) => string
+  connectLocalReady: string
+  connectReachable: string
+  connectUnreachable: string
+  connectTokenRejectedShort: string
+  connectAdminNeededShort: string
+  agentBrainModeMini: string
+  agentBrainModeHintMini: string
+  seenClientsUnsupportedShort: string
   connectChecklistTitle: string
   connectStepUrl: string
   connectStepToken: string
@@ -1485,7 +1507,7 @@ const PL_LABELS: UiLabels = {
   openAtLoginHint: 'Pomnia startuje automatycznie po zalogowaniu do systemu. Domyślnie wyłączone.',
   colorScheme: 'Kolorystyka',
   colorSchemeHint: 'Wygląd aplikacji — tła, akcenty i szkło paneli. Logo pomarańczowe bez zmian.',
-  colorSchemeMint: 'Mint',
+  colorSchemeMint: 'Mięta',
   colorSchemeIris: 'Iris',
   colorSchemeGlass: 'Szkło',
   uiLocale: 'Język interfejsu',
@@ -1563,7 +1585,7 @@ const PL_LABELS: UiLabels = {
   skillsSavedHint: 'Zapisane.',
   skillsRemoteReason: (code) =>
     code === 'no-target'
-      ? 'Brak adresu serwera — uzupełnij w zakładce Connect'
+      ? 'Brak adresu serwera — uzupełnij w zakładce Podłącz'
       : code === 'no-token'
         ? 'Potrzebny token admina — token agenta nie ma prawa czytać plików vaultu'
         : code === 'unauthorized'
@@ -1644,7 +1666,7 @@ const PL_LABELS: UiLabels = {
   ingestSentDetail: 'Serwer zaindeksuje je u siebie. Nic nie zostało skasowane.',
   ingestPushReason: (reason) =>
     reason === 'no-target'
-      ? 'Brak adresu serwera — uzupełnij w zakładce Connect'
+      ? 'Brak adresu serwera — uzupełnij w zakładce Podłącz'
       : reason === 'no-token'
         ? 'Potrzebny token admina — token agenta nie ma prawa zapisu'
         : reason === 'nothing-staged'
@@ -1659,23 +1681,23 @@ const PL_LABELS: UiLabels = {
   agentBehaviourTitle: 'Zachowanie agenta',
   agentBehaviourLead:
     'Stosuje je serwer, który odpowiada agentom — nie ta aplikacja. Przy zdalnym mózgu zmiana jest wysyłana na serwer.',
-  handshake: 'Handshake',
+  handshake: 'Powitanie',
   handshakePlaceholder: 'OK to Go Go Go',
   handshakePhrase: 'Fraza dowodu',
   handshakePhraseHint:
-    'Fraza, którą agent (Claude/Cursor…) ma powiedzieć na start pierwszej odpowiedzi = dowód, że Pomnia Brain działa. Po zmianie frazy: Connect → odśwież/zapisz reguły Brain, potem nowa sesja Claude.',
+    'Fraza, którą agent (Claude/Cursor…) ma powiedzieć na start pierwszej odpowiedzi = dowód, że Pomnia działa. Po zmianie frazy: Podłącz → zapisz regułę, potem nowa sesja.',
   handshakePhraseSave: 'Zapisz frazę',
-  handshakePhraseSaved: 'Fraza Handshake zaktualizowana',
+  handshakePhraseSaved: 'Fraza powitania zapisana',
   handshakePhrasePreview: (phrase) => `Agent otworzy odpowiedź: „${phrase}”`,
   handshakePhraseEmpty: 'Fraza nie może być pusta.',
   handshakePhraseTooShort: 'Wpisz swoją frazę (min. 2 znaki).',
-  handshakeEnabled: 'Handshake',
+  handshakeEnabled: 'Powitanie',
   handshakeEnabledHint:
-    'Gdy włączone — agent ma zacząć pierwszą odpowiedź w rozmowie tą frazą. Wyłącz, jeśli nie chcesz powitania. Po zmianie: Connect → zapisz reguły Brain + nowa sesja Claude.',
+    'Gdy włączone — agent ma zacząć pierwszą odpowiedź w rozmowie tą frazą. Wyłącz, jeśli nie chcesz powitania. Po zmianie: Podłącz → zapisz regułę + nowa sesja.',
   handshakeRefreshHint:
-    'Po zmianie frazy: Connect → klient (Claude / Cursor / Antigravity) → Tryb Brain → „Zapisz regułę na dysk”, potem NOWA sesja (aktywne nie przeładują CLAUDE.md / pomnia.mdc / GEMINI.md).',
+    'Po zmianie frazy: Podłącz → klient (Claude / Cursor / Antigravity) → pamięć dla agenta → „Zapisz regułę na dysk”, potem NOWA sesja (aktywne nie przeładują CLAUDE.md / pomnia.mdc / GEMINI.md).',
   autoCheckpoint: 'Kontynuacja sesji',
-  autoCheckpointEnabled: 'Auto-checkpoint',
+  autoCheckpointEnabled: 'Zapis postępów',
   autoCheckpointEnabledHint:
     'Gdy włączone (domyślnie) — agent może zapisać milestone przez checkpoint_session bez frazy „zapisz do Pomnia” (decyzja, fix+ścieżka, błąd+komenda, architektura). Świadomy pełny zapis nadal wymaga frazy → save_conversation.',
   profilePreview: 'Profil',
@@ -1702,6 +1724,27 @@ const PL_LABELS: UiLabels = {
   profilePreviewEmptyBrain: 'Lokalna wyszukiwarka nie działa — uruchom Brain na stronie Brain.',
   profilePreviewEmptyKnowledge: 'Uzupełnij § PROFIL (kim jesteś) i Zapisz — TECH to projekt, nie Ty.',
   connectPageLeadMini: 'Jedno polecenie — agent podłącza się sam.',
+  showMore: 'Więcej',
+  showLess: 'Mniej',
+  connectServerMini: 'Serwer',
+  connectAddressLabel: 'Adres',
+  connectTokenLabel: 'Token',
+  connectTokenPlaceholderMini: 'Wklej token',
+  connectStatusConnected: 'Połączono',
+  connectStatusOffline: 'Brak połączenia',
+  connectStatusOther: 'Inny serwer',
+  connectRefresh: 'Odśwież',
+  connectCountNotes: (n) => plCount(n, 'notatka', 'notatki', 'notatek'),
+  connectCountSessions: (n) => plCount(n, 'sesja', 'sesje', 'sesji'),
+  connectCountDocs: (n) => plCount(n, 'dokument', 'dokumenty', 'dokumentów'),
+  connectLocalReady: 'lokalnie gotowe',
+  connectReachable: 'działa',
+  connectUnreachable: 'brak odpowiedzi',
+  connectTokenRejectedShort: 'Serwer nie przyjął tego tokena.',
+  connectAdminNeededShort: 'Skille i prompty potrzebują tokena administratora.',
+  agentBrainModeMini: 'Pamięć dla agenta',
+  agentBrainModeHintMini: 'Czyta pamięć na starcie i zapisuje ważne momenty.',
+  seenClientsUnsupportedShort: 'Ten serwer nie podaje listy połączeń.',
   connectPageLead:
     'Skopiuj konfigurację MCP i wklej u klienta (Cursor, Claude, Antigravity…) — Pomnia przepisuje blok `pomnia` na Brain tej aplikacji, inne serwery zostawia.',
   connectChecklistTitle: 'Pierwsze podłączenie (4 kroki)',
@@ -1713,7 +1756,7 @@ const PL_LABELS: UiLabels = {
   connectTokenPlaceholder: 'Bearer token (wymagany dla remote)',
   connectTokenRequiredMini: 'Bez tokena MCP nie zadziała.',
   connectTokenRequired: 'Bez tokena remote MCP zwykle nie zadziała — wklej lub utwórz poniżej.',
-  connectOpenDashboard: 'Otwórz dashboard tokenów',
+  connectOpenDashboard: 'Otwórz panel tokenów',
   connectPlainHttpWarn:
     'Ten adres Brain to zwykły HTTP poza localhost — hasło i token Bearer idą jawnym tekstem. Preferuj HTTPS (proxy) albo WireGuard.',
   connectPartialTitle: 'Niepełny mcp.json — brak vault/library',
@@ -1971,7 +2014,7 @@ const PL_LABELS: UiLabels = {
   navImport: 'Import',
   navBrain: 'Brain',
   navSkills: 'Skille',
-  navConnect: 'Connect',
+  navConnect: 'Podłącz',
   navSettings: 'Ustawienia',
   navGuide: 'Jak to działa',
   navNavigate: 'Nawigacja',
@@ -3138,6 +3181,27 @@ const EN_LABELS: UiLabels = {
   guideFlowReplayLast: 'Replay last activity',
   connectPageLeadMini:
     'One instruction the agent carries out itself. You do not need to know where it keeps its config file, or which of three shapes it wants.',
+  showMore: 'More',
+  showLess: 'Less',
+  connectServerMini: 'Server',
+  connectAddressLabel: 'Address',
+  connectTokenLabel: 'Token',
+  connectTokenPlaceholderMini: 'Paste a token',
+  connectStatusConnected: 'Connected',
+  connectStatusOffline: 'No connection',
+  connectStatusOther: 'Another server',
+  connectRefresh: 'Refresh',
+  connectCountNotes: (n: number) => (n === 1 ? '1 note' : `${n} notes`),
+  connectCountSessions: (n: number) => (n === 1 ? '1 session' : `${n} sessions`),
+  connectCountDocs: (n: number) => (n === 1 ? '1 document' : `${n} documents`),
+  connectLocalReady: 'ready locally',
+  connectReachable: 'reachable',
+  connectUnreachable: 'no answer',
+  connectTokenRejectedShort: 'The server refused this token.',
+  connectAdminNeededShort: 'Skills and prompts need an administrator token.',
+  agentBrainModeMini: 'Memory for the agent',
+  agentBrainModeHintMini: 'Reads memory at the start and saves what matters.',
+  seenClientsUnsupportedShort: 'This server does not list connections.',
   connectPageLead:
     'Copy the MCP config and paste it in your client (Cursor, Claude, Antigravity…) — Pomnia rewrites the `pomnia` block to this app’s Brain and leaves other servers alone.',
   connectStepReload: 'Reload the MCP client (e.g. Reload Window)',

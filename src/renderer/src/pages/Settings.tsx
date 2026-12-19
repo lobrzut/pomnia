@@ -5,7 +5,7 @@ import { Activity, Brain, Clock, FileArchive, FolderOpen, Handshake, HardDrive, 
 import {
   isValidHandshakePhraseSetting,
 } from '@core/handshakePhrase'
-import { Button, Field, GlassCard, Input, Spinner, Toggle } from '../components/ui'
+import { Button, Disclosure, Field, GlassCard, Input, Spinner, Toggle } from '../components/ui'
 import { Hint } from '../components/Hint'
 import { ClientIcon } from '../components/ClientIcon'
 import { api, isMock } from '../lib/api'
@@ -39,6 +39,7 @@ function HealthCheck() {
   const simpleMode = useStore((s) => s.simpleMode)
   const [rows, setRows] = useState<HealthRow[]>([])
   const [checking, setChecking] = useState(false)
+  const [open, setOpen] = useState(!isMini)
 
   // Deriving this by hand is what made Diagnostics report
   // `TypeError: fetch failed`: in Mini the stored target is 'embedded', so
@@ -136,7 +137,8 @@ function HealthCheck() {
         })
       }
 
-      // brain-core inside the app is a thing Mini does not have.
+      // brain-core inside the app is a thing Mini does not have, and a
+      // "skipped" row about it is a line about a machine that is not here.
       if (!isMini && effectiveTarget === 'embedded') {
         const core = await api.brainCoreStatus()
         next.push({
@@ -147,7 +149,7 @@ function HealthCheck() {
             ? core.url ?? labels.healthOk
             : core.lastError || labels.healthCoreAction
         })
-      } else {
+      } else if (!isMini) {
         next.push({
           id: 'core',
           label: labels.healthBrainCore,
@@ -228,11 +230,34 @@ function HealthCheck() {
 
   return (
     <GlassCard className="mb-4 p-5">
-      <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-semibold text-ink">
           <Activity className="h-4 w-4 text-mint" /> {labels.healthTitle}
         </div>
-        <div className="flex gap-2">
+        {isMini ? (
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            className="no-drag text-[13px] font-medium text-ink-dim hover:text-ink"
+          >
+            {open ? labels.showLess : labels.showMore}
+          </button>
+        ) : (
+          <div className="flex gap-2">
+            <Button variant="soft" onClick={() => void api.openLogs()}>
+              <FolderOpen className="h-3.5 w-3.5" /> {labels.healthOpenLogs}
+            </Button>
+            <Button variant="soft" onClick={() => void refresh()} disabled={checking}>
+              {checking ? <Spinner className="h-3.5 w-3.5" /> : <RefreshCw className="h-3.5 w-3.5" />}
+              {labels.healthRefresh}
+            </Button>
+          </div>
+        )}
+      </div>
+      {isMini && !open ? null : (
+      <>
+      {isMini && (
+        <div className="mt-3 flex justify-end gap-2">
           <Button variant="soft" onClick={() => void api.openLogs()}>
             <FolderOpen className="h-3.5 w-3.5" /> {labels.healthOpenLogs}
           </Button>
@@ -241,9 +266,9 @@ function HealthCheck() {
             {labels.healthRefresh}
           </Button>
         </div>
-      </div>
-      <p className="mb-4 text-xs text-ink-dim">{labels.healthLead}</p>
-      <ul className="space-y-2">
+      )}
+      {!isMini && <p className="mb-4 mt-3 text-xs text-ink-dim">{labels.healthLead}</p>}
+      <ul className={`space-y-2 ${isMini ? 'mt-3' : ''}`}>
         {rows.length === 0 ? (
           <li className="flex items-center gap-2 text-xs text-ink-dim">
             <Spinner className="h-3.5 w-3.5" /> {labels.healthChecking}
@@ -278,6 +303,8 @@ function HealthCheck() {
           ))
         )}
       </ul>
+      </>
+      )}
     </GlassCard>
   )
 }
@@ -338,6 +365,7 @@ export default function Settings() {
   const [update, setUpdate] = useState<Awaited<ReturnType<typeof api.appUpdateCheck>> | null>(null)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [dataLoc, setDataLoc] = useState<Awaited<ReturnType<typeof api.appDataLocations>> | null>(null)
+  const [pathsOpen, setPathsOpen] = useState(false)
   const isLinux = api.platform === 'linux'
   const isWindows = api.platform === 'win32'
 
@@ -444,9 +472,11 @@ export default function Settings() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <h1 className="mb-1 text-[26px] font-bold tracking-tight text-grad">{labels.settingsTitle}</h1>
-      <p className="mb-6 text-sm text-ink-dim">{labels.settingsLead}</p>
+    <div className={isMini ? 'mx-auto w-full max-w-3xl' : 'mx-auto max-w-3xl'}>
+      <h1 className={`text-[26px] font-bold tracking-tight text-grad ${isMini ? 'mb-5' : 'mb-1'}`}>
+        {labels.settingsTitle}
+      </h1>
+      {!isMini && <p className="mb-6 text-sm text-ink-dim">{labels.settingsLead}</p>}
 
       {/*
         Version and updates, first thing on the page.
@@ -457,12 +487,15 @@ export default function Settings() {
       <GlassCard className="mb-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="text-sm font-semibold text-ink">
+            <div className="flex items-center gap-1.5 text-sm font-semibold text-ink">
               Pomnia {appVersion || '—'}
+              {isMini && update === null && <Hint text={labels.updateIdle} />}
             </div>
             <p className="mt-1 text-xs text-ink-dim">
               {update === null
-                ? labels.updateIdle
+                ? isMini
+                  ? null
+                  : labels.updateIdle
                 : update.state === 'available'
                   ? labels.updateAvailable(update.latest ?? '')
                   : update.state === 'unreachable'
@@ -500,11 +533,22 @@ export default function Settings() {
           This card is a list of paths. Every sentence explaining a path now
           sits on the path it explains, so the paths are what you see.
         */}
-        <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
-          <HardDrive className="h-4 w-4 text-mint" /> {labels.dataLocationsTitle}
-          <Hint text={isMini ? labels.dataLocationsLeadMini : labels.dataLocationsLead} />
+        <div className="mb-3 flex items-center justify-between gap-2 text-sm font-semibold text-ink">
+          <span className="flex items-center gap-2">
+            <HardDrive className="h-4 w-4 text-mint" /> {labels.dataLocationsTitle}
+            <Hint text={isMini ? labels.dataLocationsLeadMini : labels.dataLocationsLead} />
+          </span>
+          {isMini && (
+            <button
+              type="button"
+              onClick={() => setPathsOpen((v) => !v)}
+              className="no-drag text-[13px] font-medium text-ink-dim hover:text-ink"
+            >
+              {pathsOpen ? labels.showLess : labels.showMore}
+            </button>
+          )}
         </div>
-        {dataLoc ? (
+        {(!isMini || pathsOpen) && dataLoc ? (
           <div className="space-y-2.5 text-xs">
             <div>
               <div className="text-ink-faint">{labels.dataLocationsUserData}</div>
@@ -575,9 +619,9 @@ export default function Settings() {
               </div>
             )}
           </div>
-        ) : (
+        ) : !isMini || pathsOpen ? (
           <p className="text-xs text-ink-faint">…</p>
-        )}
+        ) : null}
       </GlassCard>
 
       {/*
@@ -624,8 +668,8 @@ export default function Settings() {
                 onClick={() => setUiLocale(id)}
                 className={
                   active
-                    ? 'flex-1 rounded-lg border border-mint/35 bg-mint/15 px-3 py-2 text-sm font-medium text-ink shadow-[0_0_16px_-6px_var(--color-mint)]'
-                    : 'flex-1 rounded-lg border border-transparent px-3 py-2 text-sm font-medium text-ink-dim hover:bg-white/5 hover:text-ink'
+                    ? `flex-1 inline-flex items-center justify-center rounded-xl border border-mint/35 bg-mint/15 px-3 font-medium text-ink shadow-[0_0_16px_-6px_var(--color-mint)] ${isMini ? 'min-h-12 text-[15px]' : 'py-2 text-sm'}`
+                    : `flex-1 inline-flex items-center justify-center rounded-xl border border-transparent px-3 font-medium text-ink-dim hover:bg-white/5 hover:text-ink ${isMini ? 'min-h-12 text-[15px]' : 'py-2 text-sm'}`
                 }
               >
                 {localeLabels[id]}
@@ -656,8 +700,8 @@ export default function Settings() {
                 onClick={() => setColorScheme(id)}
                 className={
                   active
-                    ? 'flex-1 rounded-lg border border-mint/35 bg-mint/15 px-3 py-2 text-sm font-medium text-ink shadow-[0_0_16px_-6px_var(--color-mint)]'
-                    : 'flex-1 rounded-lg border border-transparent px-3 py-2 text-sm font-medium text-ink-dim hover:bg-white/5 hover:text-ink'
+                    ? `flex-1 inline-flex items-center justify-center rounded-xl border border-mint/35 bg-mint/15 px-3 font-medium text-ink shadow-[0_0_16px_-6px_var(--color-mint)] ${isMini ? 'min-h-12 text-[15px]' : 'py-2 text-sm'}`
+                    : `flex-1 inline-flex items-center justify-center rounded-xl border border-transparent px-3 font-medium text-ink-dim hover:bg-white/5 hover:text-ink ${isMini ? 'min-h-12 text-[15px]' : 'py-2 text-sm'}`
                 }
               >
                 {schemeLabels[id]}
@@ -983,8 +1027,17 @@ export default function Settings() {
                 warning is on screen is why anyone opens this card. */}
             <Hint text={labels.antivirusSigningNote} />
           </div>
-          <p className="mb-2 text-xs text-ink-dim">{labels.antivirusLead}</p>
-          <p className="mb-3 text-xs text-ink-dim">{labels.antivirusWhy}</p>
+          {isMini ? (
+            <Disclosure className="mb-3" label={labels.showMore} hideLabel={labels.showLess}>
+              <p className="text-xs text-ink-dim">{labels.antivirusLead}</p>
+              <p className="text-xs text-ink-dim">{labels.antivirusWhy}</p>
+            </Disclosure>
+          ) : (
+            <>
+              <p className="mb-2 text-xs text-ink-dim">{labels.antivirusLead}</p>
+              <p className="mb-3 text-xs text-ink-dim">{labels.antivirusWhy}</p>
+            </>
+          )}
           {!isMock && (
             <Button
               type="button"
@@ -999,10 +1052,18 @@ export default function Settings() {
         </GlassCard>
       ) : isLinux ? (
         <GlassCard className="mb-4 p-5">
-          <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
-            <Shield className="h-4 w-4 text-mint" /> {labels.linuxUnsignedTitle}
+          <div className="mb-3 flex items-center justify-between gap-2 text-sm font-semibold text-ink">
+            <span className="flex items-center gap-2">
+              <Shield className="h-4 w-4 text-mint" /> {labels.linuxUnsignedTitle}
+            </span>
           </div>
-          <p className="mb-3 text-xs text-ink-dim">{labels.linuxUnsignedLead}</p>
+          {isMini ? (
+            <Disclosure className="mb-3" label={labels.showMore} hideLabel={labels.showLess}>
+              <p className="text-xs text-ink-dim">{labels.linuxUnsignedLead}</p>
+            </Disclosure>
+          ) : (
+            <p className="mb-3 text-xs text-ink-dim">{labels.linuxUnsignedLead}</p>
+          )}
           {!isMock && (
             <Button
               type="button"

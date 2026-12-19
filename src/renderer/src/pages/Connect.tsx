@@ -19,14 +19,14 @@ import {
   UploadCloud,
   X
 } from 'lucide-react'
-import { Badge, Button, Field, GlassCard, Input, Spinner, Toggle } from '../components/ui'
+import { Badge, Button, Disclosure, Field, GlassCard, Input, Spinner, Toggle } from '../components/ui'
 import { Hint } from '../components/Hint'
 import { ClientIcon, CLIENT_BRAND } from '../components/ClientIcon'
 import {
   EMBEDDED_BRAIN_DEFAULT_URL,
   REMOTE_BRAIN_URL_PLACEHOLDER,
 } from '@core/brain/snippet'
-import { identifyEngine } from '@core/brain/engine'
+import { identifyEngine, type BrainEngine } from '@core/brain/engine'
 import { assessHealthPayload, type VersionSkewAssessment } from '@core/brain/versionSkew'
 import { brainBaseUrl, canEditBrainUrl, resolveBrainTarget } from '@core/brain/brainTarget'
 import { isInsecureRemoteHttpUrl } from '@core/brain/transportPolicy'
@@ -112,6 +112,7 @@ export default function Connect() {
   const [loading, setLoading] = useState(true)
   const [clients, setClients] = useState<ClientStatus[]>([])
   const [brainOk, setBrainOk] = useState<boolean | null>(null)
+  const [engineKind, setEngineKind] = useState<BrainEngine | null>(null)
   const [brainDetail, setBrainDetail] = useState('')
   const [versionSkew, setVersionSkew] = useState<VersionSkewAssessment | null>(null)
   const [embeddedRunning, setEmbeddedRunning] = useState<boolean | null>(null)
@@ -285,13 +286,18 @@ export default function Connect() {
       // Name the engine that answered. "reachable" alone hid the case that
       // matters: a saved URL pointing at the legacy Python brain still replies,
       // so the badge went green while search returned a months-old corpus.
-      const engine = identifyEngine(d).label
+      const info = identifyEngine(d)
+      setEngineKind(info.engine)
+      const count = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+      const notes = count(d?.notes)
+      const sessions = count(d?.sessions)
+      const docs = count(d?.library_docs)
       setBrainDetail(
         effectiveTarget === 'embedded' && core && !core.running
           ? labels.brainStoppedStartInTab
           : r.brain.reachable
             ? [
-                engine,
+                info.label,
                 skew?.reason === 'match' && skew.brain ? skew.brain : null,
                 // Reachable and writable are different questions. A replica
                 // answers every probe and then refuses every save — better to
@@ -300,16 +306,17 @@ export default function Connect() {
                   (d?.vaultOwner
                     ? labels.brainReadOnlyBy(String(d.vaultOwner))
                     : labels.brainReadOnly),
-                d?.notes && `${d.notes} notes`,
-                d?.sessions && `${d.sessions} sessions`,
-                d?.library_docs && `${d.library_docs} docs`,
+                notes !== null && labels.connectCountNotes(notes),
+                sessions !== null && labels.connectCountSessions(sessions),
+                docs !== null && labels.connectCountDocs(docs),
               ]
                 .filter(Boolean)
-                .join(' · ') || (effectiveTarget === 'embedded' ? 'local MCP ready' : 'reachable')
-            : r.brain.error || 'unreachable'
+                .join(' · ') || (effectiveTarget === 'embedded' ? labels.connectLocalReady : labels.connectReachable)
+            : r.brain.error || labels.connectUnreachable
       )
     } catch (e) {
       setVersionSkew(null)
+      setEngineKind(null)
       toast({ kind: 'error', title: labels.statusCheckFailed, detail: (e as Error).message })
     } finally {
       setLoading(false)
@@ -544,16 +551,14 @@ export default function Connect() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl">
-      <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-2xl accent-grad ring-glow">
+    <div className={isMini ? 'mx-auto w-full max-w-3xl' : 'mx-auto max-w-4xl'}>
+      <div className={isMini ? 'mb-5 flex items-center gap-4' : 'mb-6 flex items-center gap-3'}>
+        <div className={isMini ? 'flex h-14 w-14 items-center justify-center rounded-2xl accent-grad ring-glow' : 'flex h-11 w-11 items-center justify-center rounded-2xl accent-grad ring-glow'}>
           <Plug className="h-6 w-6 text-white" />
         </div>
         <div>
           <h1 className="text-[26px] font-bold tracking-tight text-grad">{labels.mcpConnect}</h1>
-          <p className="text-sm text-ink-dim">
-            {isMini ? labels.connectPageLeadMini : labels.connectPageLead}
-          </p>
+          {!isMini && <p className="text-sm text-ink-dim">{labels.connectPageLead}</p>}
           {/* The doc link explains editing config files by hand — the thing Mini
               exists to make unnecessary. */}
           {!isMini && (
@@ -587,13 +592,14 @@ export default function Connect() {
             written for a machine to act on, and it is meant to be copied, not
             read — leaving it open makes one action look like a document.
           */}
-          {showPrompt && (
+          {!isMini && showPrompt && (
             <pre className="mb-3 max-h-64 overflow-auto rounded-xl border border-white/8 bg-black/30 p-3 text-[11px] leading-relaxed text-ink-dim">
               {agentPrompt}
             </pre>
           )}
           <div className="flex flex-wrap items-center gap-3">
             <Button
+              className={isMini ? 'h-12 w-full text-base' : undefined}
               onClick={() => {
                 void navigator.clipboard.writeText(agentPrompt)
                 setCopied('agent-prompt')
@@ -603,45 +609,65 @@ export default function Connect() {
               <Copy className="h-4 w-4" />
               {copied === 'agent-prompt' ? labels.agentPromptCopied : labels.agentPromptCopy}
             </Button>
-            <button
-              onClick={() => setShowPrompt((v) => !v)}
-              className="no-drag text-[11px] font-medium text-iris hover:underline"
-            >
-              {showPrompt ? labels.agentPromptHide : labels.agentPromptShow}
-            </button>
-            <span className="text-[11px] text-amber">{labels.agentPromptSecret}</span>
+            {!isMini && (
+              <>
+                <button
+                  onClick={() => setShowPrompt((v) => !v)}
+                  className="no-drag text-[11px] font-medium text-iris hover:underline"
+                >
+                  {showPrompt ? labels.agentPromptHide : labels.agentPromptShow}
+                </button>
+                <span className="text-[11px] text-amber">{labels.agentPromptSecret}</span>
+              </>
+            )}
           </div>
 
           {/*
             The manual route, deliberately quieter than the button above: it
             is the fallback, not a peer. But it has to exist — an agent that
             refuses, a client with no chat window, or simply someone who
-            would rather edit the file, all end up here.
+            would rather edit the file, all end up here. On Mini it sits with
+            the other notes, behind one disclosure.
           */}
           {isMini && (
-          <div className="mt-4 border-t border-white/8 pt-3">
+          <Disclosure className="mt-4" label={labels.showMore} hideLabel={labels.showLess}>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                onClick={() => setShowPrompt((v) => !v)}
+                className="no-drag text-[13px] font-medium text-ink-dim hover:text-ink"
+              >
+                {showPrompt ? labels.agentPromptHide : labels.agentPromptShow}
+              </button>
+              <span className="text-[12px] text-ink-faint">{labels.agentPromptSecret}</span>
+            </div>
+            {showPrompt && (
+              <pre className="max-h-64 overflow-auto rounded-xl border border-white/8 bg-black/30 p-3 text-[11px] leading-relaxed text-ink-dim">
+                {agentPrompt}
+              </pre>
+            )}
+            <div className="border-t border-white/8 pt-3">
             <button
               onClick={() => setShowManual((v) => !v)}
-              className="no-drag text-[11px] font-medium text-ink-dim hover:text-ink"
+              className="no-drag text-[13px] font-medium text-ink-dim hover:text-ink"
             >
               {showManual ? labels.manualHide : labels.manualShow}
             </button>
             {showManual && (
               <div className="mt-3 space-y-3">
-                <p className="text-[11px] leading-relaxed text-ink-faint">
+                <p className="text-[12px] leading-relaxed text-ink-dim">
                   {labels.manualLead(generic.outerKey)}
                 </p>
                 {generic.variants.map((v) => (
                   <div key={v.id}>
                     <div className="mb-1 flex items-center justify-between gap-3">
-                      <span className="text-[11px] text-ink-dim">{labels.manualWhen(v.id)}</span>
+                      <span className="text-[12px] text-ink-dim">{labels.manualWhen(v.id)}</span>
                       <button
                         onClick={() => {
                           void navigator.clipboard.writeText(v.json)
                           setCopied(`manual-${v.id}`)
                           window.setTimeout(() => setCopied(null), 1600)
                         }}
-                        className="no-drag shrink-0 text-[11px] font-medium text-iris hover:underline"
+                        className="no-drag shrink-0 text-[12px] font-medium text-mint hover:underline"
                       >
                         {copied === `manual-${v.id}` ? labels.manualCopied : labels.manualCopy}
                       </button>
@@ -651,16 +677,17 @@ export default function Connect() {
                     </pre>
                   </div>
                 ))}
-                <p className="text-[11px] leading-relaxed text-ink-faint">{labels.manualOuterKeyNote}</p>
+                <p className="text-[12px] leading-relaxed text-ink-faint">{labels.manualOuterKeyNote}</p>
               </div>
             )}
-          </div>
+            </div>
+          </Disclosure>
           )}
         </GlassCard>
       )}
 
       {/* First-time checklist (remote) */}
-      {!simpleMode && effectiveTarget === 'remote' && (
+      {!isMini && !simpleMode && effectiveTarget === 'remote' && (
         <GlassCard className="mb-5 p-5">
           <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
             <ListChecks className="h-4 w-4 text-iris" /> {labels.connectChecklistTitle}
@@ -710,29 +737,59 @@ export default function Connect() {
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="text-sm font-semibold text-ink">
-              {simpleMode && !isMini ? labels.embeddedBrain : labels.brainServer}
+              {isMini
+                ? labels.connectServerMini
+                : simpleMode
+                  ? labels.embeddedBrain
+                  : labels.brainServer}
             </span>
             {brainOk !== null && (
               <span
                 className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium"
                 style={{
-                  color: brainOk ? '#34d399' : '#fb7185',
-                  background: brainOk ? '#34d3991f' : '#fb71851f',
-                  border: `1px solid ${brainOk ? '#34d39933' : '#fb718533'}`
+                  color:
+                    brainOk && (!isMini || engineKind === 'brain-core') ? '#34d399' : brainOk ? '#fbbf24' : '#fb7185',
+                  background:
+                    brainOk && (!isMini || engineKind === 'brain-core')
+                      ? '#34d3991f'
+                      : brainOk
+                        ? '#fbbf241f'
+                        : '#fb71851f',
+                  border: `1px solid ${
+                    brainOk && (!isMini || engineKind === 'brain-core')
+                      ? '#34d39933'
+                      : brainOk
+                        ? '#fbbf2433'
+                        : '#fb718533'
+                  }`,
                 }}
               >
-                <span className={`h-1.5 w-1.5 rounded-full ${brainOk ? 'bg-mint' : 'bg-rose'}`} />
-                {brainDetail}
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    brainOk && (!isMini || engineKind === 'brain-core')
+                      ? 'bg-mint'
+                      : brainOk
+                        ? 'bg-amber'
+                        : 'bg-rose'
+                  }`}
+                />
+                {isMini
+                  ? !brainOk
+                    ? labels.connectStatusOffline
+                    : engineKind === 'brain-core'
+                      ? labels.connectStatusConnected
+                      : labels.connectStatusOther
+                  : brainDetail}
               </span>
             )}
           </div>
-          <Button variant="soft" onClick={() => void refresh()} disabled={loading}>
+          <Button variant="soft" className="shrink-0" onClick={() => void refresh()} disabled={loading}>
             {loading ? <Spinner className="h-4 w-4" /> : <RefreshCw className="h-4 w-4" />}
-            Refresh
+            {labels.connectRefresh}
           </Button>
         </div>
 
-        {versionSkew && versionSkew.level === 'warn' && (
+        {!isMini && versionSkew && versionSkew.level === 'warn' && (
           <p
             className="mb-3 rounded-xl border border-amber/25 bg-amber/10 px-3.5 py-2.5 text-[12px] leading-relaxed text-amber-100"
             role="status"
@@ -774,14 +831,99 @@ export default function Connect() {
           </p>
         )}
 
+        {isMini && (
+          <div className="space-y-3">
+            <label className="block">
+              <span className="mb-2 block text-[15px] text-ink-dim">{labels.connectAddressLabel}</span>
+              <Input
+                value={brainUrl}
+                onChange={(e) => {
+                  if (urlEditable) setRemoteBrainUrl(e.target.value)
+                }}
+                onBlur={() => void refreshSnippetIfPicked()}
+                placeholder={REMOTE_URL_PLACEHOLDER}
+                readOnly={!urlEditable}
+                aria-label={labels.connectAddressLabel}
+              />
+            </label>
+            <label className="block">
+              <span className="mb-2 block text-[15px] text-ink-dim">{labels.connectTokenLabel}</span>
+              <div className="flex items-center gap-2">
+                <Input
+                  value={connectToken}
+                  onChange={(e) => setConnectToken(e.target.value)}
+                  onBlur={(e) => void adoptToken(e.target.value)}
+                  placeholder={labels.connectTokenPlaceholderMini}
+                  type="password"
+                  aria-label={labels.connectTokenLabel}
+                  autoComplete="off"
+                />
+                {adopting && <Spinner className="h-3.5 w-3.5 shrink-0" />}
+              </div>
+            </label>
+            {(tokenState === 'not-admin' || (tokenState === 'missing' && !!connectToken.trim())) && (
+              <p className="text-xs text-ink-dim">
+                {tokenState === 'not-admin' ? labels.connectTokenRejectedShort : labels.connectAdminNeededShort}
+              </p>
+            )}
+            <Disclosure label={labels.showMore} hideLabel={labels.showLess}>
+              {brainDetail ? <p className="text-[12px] leading-relaxed text-ink-faint">{brainDetail}</p> : null}
+              {versionSkew && versionSkew.level === 'warn' && (
+                <p className="text-[12px] leading-relaxed text-ink-dim">{labels.versionSkew(versionSkew)}</p>
+              )}
+              {plainRemoteHttp && (
+                <p className="text-[12px] leading-relaxed text-ink-dim">{labels.connectPlainHttpWarn}</p>
+              )}
+              {dashboardUrl && (
+                <Button
+                  variant="soft"
+                  onClick={() => window.open(dashboardUrl, '_blank', 'noopener,noreferrer')}
+                >
+                  <KeyRound className="h-3.5 w-3.5" /> {labels.connectOpenDashboard}
+                </Button>
+              )}
+              <p className="text-[12px] leading-relaxed text-ink-faint">
+                {replica?.hasToken || tokenState === 'admin' ? labels.tokenHaveAdmin : labels.tokenNoAdmin}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className={tokenState === 'not-admin' ? 'text-[12px] text-amber' : 'text-[12px] text-ink-faint'}>
+                  {tokenState === 'checking'
+                    ? labels.tokenStatusChecking
+                    : tokenState === 'admin'
+                      ? labels.tokenStatusOk
+                      : tokenState === 'not-admin'
+                        ? labels.tokenStatusRejected
+                        : tokenState === 'missing'
+                          ? labels.tokenStatusMissing
+                          : tokenState === 'no-target'
+                            ? labels.tokenNoAdmin
+                            : labels.tokenStatusUnreachable}
+                </p>
+                {tokenState !== 'checking' && (
+                  <button
+                    type="button"
+                    onClick={() => void checkToken()}
+                    className="no-drag text-[12px] font-medium text-mint hover:underline"
+                  >
+                    {labels.tokenRecheck}
+                  </button>
+                )}
+              </div>
+              <p className="text-[12px] text-ink-faint">
+                {!connectToken.trim() ? labels.connectTokenRequiredMini : labels.urlChangeHint}
+              </p>
+            </Disclosure>
+          </div>
+        )}
+
+        {!isMini && (
+        <>
         <div className="flex flex-wrap items-center gap-3">
           {/*
-            Mini always shows these. `simpleMode` hides the address and token
-            because the full app can fall back to a brain inside itself — Mini
-            cannot, so hiding them leaves it saying "no server URL configured"
-            with nowhere to configure one. That is what a fresh install did.
+            `simpleMode` hides the address and token because the full app can
+            fall back to a brain inside itself.
           */}
-          {(!simpleMode || isMini) && (
+          {!simpleMode && (
           <Input
             value={brainUrl}
             onChange={(e) => {
@@ -793,24 +935,20 @@ export default function Connect() {
             readOnly={!urlEditable}
           />
           )}
-          {(!simpleMode || isMini) && effectiveTarget === 'remote' && (
+          {!simpleMode && effectiveTarget === 'remote' && (
             <>
               <Input
                 value={connectToken}
                 onChange={(e) => setConnectToken(e.target.value)}
-                onBlur={(e) => void (isMini ? adoptToken(e.target.value) : refreshSnippetIfPicked())}
-                placeholder={isMini ? labels.tokenAnyPlaceholder : labels.connectTokenPlaceholder}
+                onBlur={() => void refreshSnippetIfPicked()}
+                placeholder={labels.connectTokenPlaceholder}
                 type="password"
-                className={isMini ? 'w-72' : 'w-56'}
+                className="w-56"
               />
-              {isMini ? (
-                adopting && <Spinner className="h-3.5 w-3.5" />
-              ) : (
-                <Button variant="soft" onClick={() => void mintToken()} disabled={minting || !brainUrl.trim()}>
-                  {minting ? <Spinner className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
-                  {labels.mintTokenBtn}
-                </Button>
-              )}
+              <Button variant="soft" onClick={() => void mintToken()} disabled={minting || !brainUrl.trim()}>
+                {minting ? <Spinner className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
+                {labels.mintTokenBtn}
+              </Button>
               {dashboardUrl && (
                 <Button
                   variant="soft"
@@ -833,7 +971,7 @@ export default function Connect() {
         {/* One field above does both jobs now; what is left to say is which
             kind of token is currently in hand, because that decides whether
             the Brain-mode toggles below can reach the server at all. */}
-        {effectiveTarget === 'remote' && (
+        {!isMini && effectiveTarget === 'remote' && (
           <div className="mt-2">
             <p className="text-[11px] text-ink-faint">
               {replica?.hasToken || tokenState === 'admin' ? labels.tokenHaveAdmin : labels.tokenNoAdmin}
@@ -877,31 +1015,36 @@ export default function Connect() {
             {effectiveTarget === 'embedded'
               ? labels.embeddedSnippetHint
               : !connectToken.trim()
-                ? // Mini has no 'create' button any more — pasting an admin
-                  // token mints one — so the old wording pointed at nothing.
-                  isMini
-                  ? labels.connectTokenRequiredMini
-                  : labels.connectTokenRequired
+                ? labels.connectTokenRequired
                 : labels.urlChangeHint}
-          </span>
+            </span>
         </div>
+        </>
+        )}
       </GlassCard>
 
       <GlassCard className="mb-5 p-5">
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex items-center justify-between gap-4">
           <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold text-ink">{labels.agentBrainMode}</div>
-            <p className="mt-1 text-xs leading-relaxed text-ink-dim">{labels.agentBrainModeHint}</p>
-            {/* The mechanics, one step quieter. They matter when something is
-                wrong and are noise when it is not. */}
-            <p className="mt-1.5 text-[11px] leading-relaxed text-ink-faint">
-              {labels.agentBrainModeHintMore}
-            </p>
+            <div className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+              {isMini ? labels.agentBrainModeMini : labels.agentBrainMode}
+              {isMini && (
+                <Hint text={`${labels.agentBrainModeHintMini} ${labels.agentBrainModeHintMore}`} />
+              )}
+            </div>
+            {!isMini && (
+              <>
+                <p className="mt-1 text-xs leading-relaxed text-ink-dim">{labels.agentBrainModeHint}</p>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-ink-faint">
+                  {labels.agentBrainModeHintMore}
+                </p>
+              </>
+            )}
           </div>
           <Toggle
             checked={agentBrainMode}
             onChange={setAgentBrainMode}
-            aria-label={labels.agentBrainMode}
+            aria-label={isMini ? labels.agentBrainModeMini : labels.agentBrainMode}
           />
         </div>
       </GlassCard>
@@ -916,16 +1059,18 @@ export default function Connect() {
       */}
       {isMini && (
         <GlassCard className="mb-5 p-5">
-          <div className="mb-1 flex items-center gap-2 text-sm font-semibold text-ink">
+          <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
             <ListChecks className="h-4 w-4 text-mint" /> {labels.seenClientsTitle}
           </div>
-          <p className="mb-3 text-xs leading-relaxed text-ink-dim">{labels.seenClientsLead}</p>
           {seen === null ? (
             <div className="flex items-center gap-2 text-xs text-ink-faint">
               <Spinner className="h-3.5 w-3.5" />
             </div>
           ) : !seen.supported ? (
-            <p className="text-xs text-amber">{labels.seenClientsUnsupported}</p>
+            <p className="flex items-center gap-1.5 text-xs text-ink-dim">
+              {labels.seenClientsUnsupportedShort}
+              <Hint text={labels.seenClientsUnsupported} />
+            </p>
           ) : visibleSeen.length === 0 ? (
             <p className="text-xs text-ink-faint">{labels.seenClientsEmpty}</p>
           ) : (
@@ -943,7 +1088,7 @@ export default function Connect() {
                     </div>
                   </div>
                   <span className="shrink-0 text-[11px] text-ink-faint">
-                    {new Date(c.lastSeen).toLocaleTimeString()}
+                    {new Date(c.lastSeen).toLocaleTimeString(getUiLocale() === 'pl' ? 'pl-PL' : undefined)}
                   </span>
                 </div>
               ))}

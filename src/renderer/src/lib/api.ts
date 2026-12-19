@@ -985,7 +985,12 @@ function mockBridge(): PomniaBridge {
     async connectStatus() {
       await new Promise((r) => setTimeout(r, 500))
       return {
-        brain: { url: 'https://brain.example.com:7862/healthz', reachable: true, status: 200, data: { notes: 1731, sessions: 49, library_docs: 42 } },
+        brain: {
+          url: 'https://brain.example.com:7862/healthz',
+          reachable: true,
+          status: 200,
+          data: { ok: true, service: 'brain-core', auth: true, notes: 1731, sessions: 49, library_docs: 42 },
+        },
         clients: [
           { id: 'claude-code', label: 'Claude Code (CLI)', configPath: '~/.claude.json', configExists: true, state: 'wired',
             servers: [

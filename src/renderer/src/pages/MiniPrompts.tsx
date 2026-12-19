@@ -144,14 +144,13 @@ export default function MiniPrompts() {
   const dirty = open !== null && text !== original
 
   return (
-    <div className="mx-auto flex min-h-0 w-full min-w-0 max-w-4xl flex-1 flex-col overflow-hidden">
-      <div className="mb-4 flex shrink-0 flex-wrap items-center gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl accent-grad ring-glow">
+    <div className="mx-auto flex min-h-0 w-full min-w-0 max-w-3xl flex-1 flex-col overflow-hidden">
+      <div className="mb-5 flex shrink-0 flex-wrap items-center gap-4">
+        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl accent-grad ring-glow">
           <MessageSquareQuote className="h-6 w-6 text-white" />
         </div>
         <div className="min-w-0 flex-1 basis-40">
           <h1 className="text-[26px] font-bold tracking-tight text-grad">{labels.promptsTitle}</h1>
-          <p className="text-sm text-ink-dim">{labels.promptsLead}</p>
         </div>
         <Button variant="soft" className="shrink-0" onClick={() => void load()} disabled={loading}>
           {loading ? <Spinner className="h-3.5 w-3.5" /> : <RefreshCw className="h-3.5 w-3.5" />}
@@ -195,7 +194,7 @@ export default function MiniPrompts() {
                 }}
                 placeholder={labels.promptsNewName}
                 spellCheck={false}
-                className="no-drag min-w-0 flex-1 basis-48 rounded-xl border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-ink placeholder:text-ink-faint"
+                className="no-drag min-h-12 min-w-0 flex-1 basis-48 rounded-2xl border border-white/10 bg-black/30 px-4 text-base text-ink placeholder:text-ink-faint"
               />
               <Button className="shrink-0" onClick={() => void create()} disabled={saving || newName.trim() === ''}>
                 <Plus className="h-3.5 w-3.5" />
