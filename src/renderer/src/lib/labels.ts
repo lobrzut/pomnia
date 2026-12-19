@@ -511,6 +511,7 @@ export interface UiLabels {
   inboxAcceptNotes: string
   inboxAcceptSessions: string
   inboxDiscard: string
+  inboxNeedsNewerServer: string
   tokenAdoptAgent: string
   tokenAdoptAgentDetail: string
   tokenAdoptUnreachable: string
@@ -1558,6 +1559,7 @@ const PL_LABELS: UiLabels = {
   inboxAcceptNotes: 'Do notatek',
   inboxAcceptSessions: 'Do sesji',
   inboxDiscard: 'Odrzuć',
+  inboxNeedsNewerServer: 'Wymaga nowszej wersji serwera',
   tokenAdoptAgent: 'Token agenta',
   tokenAdoptAgentDetail: 'Trafi do konfiguracji klientów MCP. Do sterowania zachowaniem agenta potrzeba tokena admina.',
   tokenAdoptUnreachable: 'Nie mogę zapytać serwera, czym jest ten token',
@@ -2694,6 +2696,7 @@ const EN_LABELS: UiLabels = {
   inboxAcceptNotes: 'To notes',
   inboxAcceptSessions: 'To sessions',
   inboxDiscard: 'Discard',
+  inboxNeedsNewerServer: 'Requires a newer server version',
   tokenAdoptAgent: 'Agent token',
   tokenAdoptAgentDetail: 'This goes into MCP client configs. Changing agent behaviour needs an admin token.',
   tokenAdoptUnreachable: 'Cannot ask the server what this token is',
