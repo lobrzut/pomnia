@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -164,6 +164,20 @@ describe('readTokens', () => {
   })
 
   /** Every token that exists today was issued for an agent. */
+  it('does not invent scopes when it records lastUsed on a legacy row', async () => {
+    await writeFile(
+      file,
+      JSON.stringify([{ name: 'old', token: 'btk_legacy_touch', role: 'admin', created: '2026-01-01T00:00:00.000Z' }]),
+      'utf8',
+    )
+    await touchToken(file, 'old')
+    const raw = JSON.parse(await readFile(file, 'utf8')) as { scopes?: unknown; expiresAt?: unknown; lastUsed?: string; role?: string }[]
+    expect(raw[0].role).toBe('admin')
+    expect(raw[0].scopes).toBeUndefined()
+    expect(raw[0].expiresAt).toBeUndefined()
+    expect(raw[0].lastUsed).toBeTruthy()
+  })
+
   it('defaults a role-less legacy entry to agent', async () => {
     await writeFile(file, JSON.stringify([{ name: 'old', token: 'btk_x', created: '2026-01-01' }]), 'utf8')
     expect((await readTokens(file))[0].role).toBe('agent')

@@ -63,7 +63,12 @@ brain-core --add-token laptop
 ```
 
 With `--host 0.0.0.0` Bearer auth is on and every request needs a token; with no
-tokens at all, every request is refused by design. Configuration is by flag or
+tokens at all, every request is refused by design. A token may list `scopes`
+(`mcp:read`, `notes:write`, `vault:sync`, `skills:write`, `prompts:write`,
+`behaviour:write`, `tokens:admin`) and an `expiresAt`. Omit `scopes` and the
+role still decides: admin is all of them, agent is `mcp:read` plus `notes:write`.
+Existing `mcp-tokens.json` rows are left as they are. `GET /healthz` reports
+`features.tokenScopes`. Configuration is by flag or
 `BRAIN_*` environment variable — `--data-dir`, `--vault-root`, `--port`, `--host`,
 `--embed-backend`, `--ollama-url`, `--read-only`, `--tokens-file` and others; see
 `src/config/index.ts`.

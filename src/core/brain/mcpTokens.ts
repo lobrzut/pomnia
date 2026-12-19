@@ -20,8 +20,12 @@
  */
 
 interface AuthOpts {
-  /** An **admin** token. An agent token cannot create tokens. */
+  /** A token with `tokens:admin`. An agent token cannot create tokens. */
   token?: string
+  role?: 'agent' | 'admin'
+  /** Exact grant. Omit it and the server stores no scopes field — the role default applies. */
+  scopes?: readonly string[]
+  expiresAt?: string
 }
 
 function authHeaders(opts: AuthOpts): Record<string, string> {
@@ -52,7 +56,12 @@ export async function createMcpToken(
       accept: 'application/json',
       ...authHeaders(opts),
     },
-    body: JSON.stringify({ name: clean, role: 'agent' }),
+    body: JSON.stringify({
+      name: clean,
+      role: opts.role ?? 'agent',
+      ...(opts.scopes && opts.scopes.length ? { scopes: [...opts.scopes] } : {}),
+      ...(opts.expiresAt ? { expiresAt: opts.expiresAt } : {}),
+    }),
   })
   if (!r.ok) {
     let detail = ''

@@ -170,10 +170,10 @@ export async function syncManagedMcpConfigs(opts: {
      * Authorization fails auth on the very next call, and yesterday's working
      * config beats today's broken one.
      */
-    if (opts.target === 'remote' && opts.token && opts.tokenRole === 'admin') {
+    if (opts.target === 'remote' && opts.token && (opts.tokenRole === 'admin' || opts.tokenRole === 'scoped')) {
       skipped.push({
         id: spec.id,
-        reason: 'refusing to write an admin token into an agent config — mint an agent token first',
+        reason: 'refusing to write an admin or scoped token into an agent config — mint an agent token first',
       })
       continue
     }

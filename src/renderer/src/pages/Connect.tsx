@@ -256,7 +256,11 @@ export default function Connect() {
         toast({ kind: 'error', title: labels.tokenAdoptUnreachable, detail: r.detail })
         return
       }
-      if (r.role === 'admin') {
+      if (r.role === 'scoped') {
+        setReplica(await api.vaultReplicaState())
+        if (r.agentToken) setConnectToken(r.agentToken)
+        toast({ kind: 'success', title: labels.tokenAdoptScoped, detail: labels.tokenAdoptScopedDetail })
+      } else if (r.role === 'admin') {
         setReplica(await api.vaultReplicaState())
         if (r.agentToken) {
           setConnectToken(r.agentToken)
