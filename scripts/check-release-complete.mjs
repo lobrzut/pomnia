@@ -9,6 +9,8 @@
  *
  *  - the site's "Download for Windows" buttons and the JSON-LD `downloadUrl`
  *  - Pomnia Mini, the Windows zip (`PomniaMini-<version>.zip`, not a portable exe)
+ *  - Linux Mini (`PomniaMini-linux-x64.AppImage` and its `.sha256`) for versions
+ *    after 0.1.91. v0.1.91 and older stay complete without those two files.
  *  - Linux desktop (AppImage/deb + latest-linux.yml)
  *  - `curl | sh`, which resolves the brain-core tarball off `releases/latest`
  *    (packages/brain-core/deploy/bootstrap.sh)
@@ -21,7 +23,7 @@
  */
 import { execFileSync } from 'node:child_process'
 
-import { assessReleaseAssets, versionFromTag } from './lib/release-assets.ts'
+import { assessReleaseAssets, requiresLinuxMiniAssets, versionFromTag } from './lib/release-assets.ts'
 
 const args = process.argv.slice(2)
 const tagIdx = args.indexOf('--tag')
@@ -84,6 +86,7 @@ if (!assessment.complete) {
   )
 }
 
+const linuxMini = requiresLinuxMiniAssets(version) ? ' Linux Mini,' : ''
 console.log(
-  `✔ ${release.tag_name} serves Windows, Pomnia Mini, macOS, Linux desktop and the curl|sh tarball (${version})`,
+  `✔ ${release.tag_name} serves Windows, Pomnia Mini,${linuxMini} macOS, Linux desktop and the curl|sh tarball (${version})`,
 )

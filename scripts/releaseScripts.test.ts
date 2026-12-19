@@ -96,6 +96,50 @@ describe('release scripts', () => {
     expect(pkg.scripts['attach:mini-release']).toBe('tsx scripts/attach-mini-release.mjs')
   })
 
+  it('requires Linux Mini on the manual attach path before any upload', () => {
+    const attach = readFileSync(join(scriptsDir, 'attach-linux-release.mjs'), 'utf8')
+    const code = attach.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    const collectAt = code.indexOf('collectMiniLinuxAssets')
+    const guardAt = code.indexOf('!miniLinux.ok')
+    const uploadAt = code.indexOf("['release', 'upload'")
+    expect(collectAt, 'attach-linux-release must collect the Linux Mini AppImage').toBeGreaterThan(-1)
+    expect(guardAt, 'a failed Mini collect must refuse the upload').toBeGreaterThan(collectAt)
+    expect(uploadAt, 'the refusal has to come before gh release upload').toBeGreaterThan(guardAt)
+    expect(code).toContain('...miniLinux.assets')
+  })
+
+  it('asserts the Mini bundle before Linux packaging and shares that check with Windows', () => {
+    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+      scripts: Record<string, string>
+    }
+    const linux = pkg.scripts['build:mini:linux']
+    const bundleAt = linux.indexOf('build:mini:bundle')
+    const assertAt = linux.indexOf('assert:mini-bundle')
+    const packAt = linux.indexOf('pack:mini:linux')
+    expect(bundleAt).toBeGreaterThan(-1)
+    expect(assertAt, 'Linux Mini must run assertMiniBundle after the bundle exists').toBeGreaterThan(bundleAt)
+    expect(packAt, 'the assert has to run before pack:mini:linux').toBeGreaterThan(assertAt)
+    expect(pkg.scripts['assert:mini-bundle']).toBe('tsx scripts/assert-mini-bundle.mjs')
+
+    const mini = readFileSync(join(scriptsDir, 'release-mini.mjs'), 'utf8')
+    expect(mini).toContain("from './lib/assertMiniBundle.ts'")
+    expect(mini).not.toMatch(/function assertMiniBundle/)
+    const callAt = mini.indexOf('assertMiniBundle(root)')
+    const packZip = mini.indexOf('pack:mini:zip')
+    expect(callAt).toBeGreaterThan(-1)
+    expect(callAt).toBeLessThan(packZip)
+  })
+
+  it('runs the Mini Linux AppImage workflow for Mini changes, not the old setup branch', () => {
+    const yml = readFileSync(join(root, '.github/workflows/mini-linux-appimage.yml'), 'utf8')
+    expect(yml).not.toContain('cursor/cloud-agent-setup-prompt-de54')
+    expect(yml).toMatch(/^ {2}workflow_dispatch:/m)
+    expect(yml).toMatch(/^ {2}pull_request:/m)
+    expect(yml).toMatch(/^ {2}push:/m)
+    expect(yml).toContain('electron-builder.mini-linux.yml')
+    expect(yml).toContain('paths:')
+  })
+
   it('never forces a push or rewrites a tag', () => {
     for (const { name, text } of releaseScripts) {
       const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')

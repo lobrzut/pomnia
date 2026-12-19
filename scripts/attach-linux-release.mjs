@@ -8,6 +8,11 @@
  * Refuses mixed versions, a stale .sha256 sidecar, or a latest-linux.yml that
  * points at another build. Always re-hashes binaries before upload.
  *
+ * Also attaches Linux Mini from release/mini/: PomniaMini-linux-x64.AppImage
+ * and PomniaMini-linux-x64.AppImage.sha256. Versions after 0.1.91 refuse to
+ * upload without those two files. v0.1.91 and older still attach desktop
+ * Linux when Mini is absent.
+ *
  *   npm run attach:linux-release
  *   npm run attach:linux-release -- --tag v0.1.82
  *   npm run attach:linux-release -- --tag v0.1.82 --dry-run
@@ -20,6 +25,7 @@ import { fileURLToPath } from 'node:url'
 import {
   collectBrainCoreAssets,
   collectLinuxDesktopAssets,
+  collectMiniLinuxAssets,
   versionFromTag,
 } from './lib/release-assets.ts'
 
@@ -51,14 +57,17 @@ if (!existsSync(releaseDir)) die('missing release/ — place AppImage/deb from C
 
 const linux = collectLinuxDesktopAssets({ releaseDir, version, requireManifest: true })
 const brain = collectBrainCoreAssets({ releaseDir, version })
+// Mini stays under release/mini/. A versionless AppImage in release/ would
+// look like a foreign desktop build to collectLinuxDesktopAssets.
+const miniLinux = collectMiniLinuxAssets({ releaseDir: join(releaseDir, 'mini'), version })
 
-if (!linux.ok || !brain.ok) {
-  for (const e of [...linux.errors, ...brain.errors]) console.error(`✗ ${e}`)
-  die('refusing to upload — fix release/ (version, sha256, manifest) first')
+if (!linux.ok || !brain.ok || !miniLinux.ok) {
+  for (const e of [...linux.errors, ...brain.errors, ...miniLinux.errors]) console.error(`✗ ${e}`)
+  die('refusing to upload — fix release/ (version, sha256, manifest, Linux Mini) first')
 }
 
-const assets = [...linux.assets, ...brain.assets]
-const plan = [...linux.plan, ...brain.plan]
+const assets = [...linux.assets, ...brain.assets, ...miniLinux.assets]
+const plan = [...linux.plan, ...brain.plan, ...miniLinux.plan]
 
 console.log(`tag     ${tag}`)
 console.log(`version ${version}`)

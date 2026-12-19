@@ -11,6 +11,7 @@ import {
   belongsToVersion,
   collectLinuxDesktopAssets,
   collectMiniAssets,
+  collectMiniLinuxAssets,
   computeSha256Hex,
   ensureMatchingSha256,
   formatSha256Line,
@@ -19,6 +20,7 @@ import {
   parseSha256Line,
   refreshMiniNotes,
   refreshWindowsNotes,
+  requiresLinuxMiniAssets,
   validateUpdateManifest,
   versionFromTag,
   windowsNotesBlock,
@@ -122,6 +124,142 @@ describe('assessReleaseAssets', () => {
         'brain-core SHA-256',
       ]),
     )
+  })
+})
+
+describe('Linux Mini release completeness (S9)', () => {
+  const APPIMAGE = 'PomniaMini-linux-x64.AppImage'
+  const SHA = 'PomniaMini-linux-x64.AppImage.sha256'
+
+  function desktopComplete(version: string): string[] {
+    return [
+      `Pomnia-${version}-setup.exe`,
+      `Pomnia-${version}-setup.exe.blockmap`,
+      `Pomnia-${version}-setup.exe.sha256`,
+      'latest.yml',
+      `Pomnia-${version}.AppImage`,
+      `Pomnia-${version}.deb`,
+      `Pomnia-${version}.AppImage.sha256`,
+      'latest-linux.yml',
+      `Pomnia-${version}-x64.dmg`,
+      `Pomnia-${version}-arm64.dmg`,
+      `Pomnia-${version}-x64.dmg.sha256`,
+      `pomnia-brain-core-${version}-linux-x64.tar.gz`,
+      `pomnia-brain-core-${version}-linux-x64.tar.gz.sha256`,
+      `PomniaMini-${version}.zip`,
+      `PomniaMini-${version}.zip.sha256`,
+    ]
+  }
+
+  it('passes a complete release that includes the Linux Mini AppImage and SHA-256', () => {
+    const version = '0.1.92'
+    const r = assessReleaseAssets([...desktopComplete(version), APPIMAGE, SHA], version)
+    expect(r.complete).toBe(true)
+    expect(r.missing).toEqual([])
+    expect(r.rows.find((row) => row.id === 'mini-linux-appimage')?.hit).toBe(APPIMAGE)
+    expect(r.rows.find((row) => row.id === 'mini-linux-sha')?.hit).toBe(SHA)
+  })
+
+  it('blocks promotion when PomniaMini-linux-x64.AppImage is missing', () => {
+    const version = '0.1.92'
+    const r = assessReleaseAssets([...desktopComplete(version), SHA], version)
+    expect(r.complete).toBe(false)
+    expect(r.missing).toContain('Linux Mini AppImage')
+    expect(r.missing).not.toContain('Linux Mini SHA-256')
+  })
+
+  it('blocks promotion when PomniaMini-linux-x64.AppImage.sha256 is missing', () => {
+    const version = '0.1.92'
+    const r = assessReleaseAssets([...desktopComplete(version), APPIMAGE], version)
+    expect(r.complete).toBe(false)
+    expect(r.missing).toContain('Linux Mini SHA-256')
+    expect(r.missing).not.toContain('Linux Mini AppImage')
+  })
+
+  it('keeps v0.1.91 complete without Linux Mini assets', () => {
+    const r = assessReleaseAssets(desktopComplete('0.1.91'), '0.1.91')
+    expect(r.complete).toBe(true)
+    expect(r.missing).toEqual([])
+    expect(r.rows.map((row) => row.id)).not.toContain('mini-linux-appimage')
+    expect(r.rows.map((row) => row.id)).not.toContain('mini-linux-sha')
+    expect(requiresLinuxMiniAssets('0.1.91')).toBe(false)
+    expect(requiresLinuxMiniAssets('0.1.90')).toBe(false)
+    expect(requiresLinuxMiniAssets('0.1.82')).toBe(false)
+    expect(requiresLinuxMiniAssets('0.1.92')).toBe(true)
+    expect(requiresLinuxMiniAssets('0.1.100')).toBe(true)
+    expect(requiresLinuxMiniAssets('0.2.0')).toBe(true)
+  })
+
+  it('still accepts v0.1.91 when the Linux Mini files happen to be attached', () => {
+    const r = assessReleaseAssets([...desktopComplete('0.1.91'), APPIMAGE, SHA], '0.1.91')
+    expect(r.complete).toBe(true)
+  })
+
+  it('does not let the Linux Mini checksum satisfy the desktop Linux SHA-256 class', () => {
+    const version = '0.1.92'
+    const withoutDesktopSha = desktopComplete(version).filter((n) => n !== `Pomnia-${version}.AppImage.sha256`)
+    const r = assessReleaseAssets([...withoutDesktopSha, APPIMAGE, SHA], version)
+    expect(r.missing).toContain('Linux SHA-256')
+    expect(r.missing).not.toContain('Linux Mini SHA-256')
+    expect(r.complete).toBe(false)
+  })
+})
+
+describe('collectMiniLinuxAssets', () => {
+  const APPIMAGE = 'PomniaMini-linux-x64.AppImage'
+
+  it('plans the AppImage and writes the SHA-256 sidecar', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pomnia-mini-linux-'))
+    writeFileSync(join(dir, APPIMAGE), 'mini-linux-bytes')
+    const r = collectMiniLinuxAssets({ releaseDir: dir, version: '0.1.92' })
+    expect(r.ok).toBe(true)
+    expect(r.present).toBe(true)
+    expect(r.assets.map((p) => p.split(/[/\\]/).pop())).toEqual([
+      APPIMAGE,
+      `${APPIMAGE}.sha256`,
+    ])
+    expect(r.plan.map((p) => p.role)).toEqual(['mini-linux-appimage'])
+  })
+
+  it('refuses a stale sidecar', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pomnia-mini-linux-'))
+    writeFileSync(join(dir, APPIMAGE), 'mini-linux-bytes')
+    writeFileSync(join(dir, `${APPIMAGE}.sha256`), formatSha256Line('B'.repeat(64), APPIMAGE))
+    const r = collectMiniLinuxAssets({ releaseDir: dir, version: '0.1.92' })
+    expect(r.ok).toBe(false)
+    expect(r.present).toBe(true)
+    expect(r.errors.join(' ')).toMatch(/SHA-256 mismatch/)
+    expect(r.assets).toEqual([])
+  })
+
+  it('blocks a release after 0.1.91 that has no Linux Mini AppImage', () => {
+    const r = collectMiniLinuxAssets({
+      releaseDir: join(tmpdir(), 'pomnia-mini-linux-missing'),
+      version: '0.1.92',
+    })
+    expect(r.ok).toBe(false)
+    expect(r.present).toBe(false)
+    expect(r.errors.join(' ')).toMatch(/PomniaMini-linux-x64\.AppImage/)
+  })
+
+  it('leaves v0.1.91 attachable when Linux Mini was not built', () => {
+    const r = collectMiniLinuxAssets({
+      releaseDir: join(tmpdir(), 'pomnia-mini-linux-old-missing'),
+      version: '0.1.91',
+    })
+    expect(r.ok).toBe(true)
+    expect(r.present).toBe(false)
+    expect(r.assets).toEqual([])
+  })
+
+  it('still uploads the files when an older tag has them on disk', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pomnia-mini-linux-old-'))
+    writeFileSync(join(dir, APPIMAGE), 'mini-linux-bytes')
+    const r = collectMiniLinuxAssets({ releaseDir: dir, version: '0.1.91' })
+    expect(r.ok).toBe(true)
+    expect(r.present).toBe(true)
+    expect(r.assets.some((p) => p.endsWith(APPIMAGE))).toBe(true)
+    expect(r.assets.some((p) => p.endsWith(`${APPIMAGE}.sha256`))).toBe(true)
   })
 })
 
