@@ -139,12 +139,24 @@ describe('auth gate', () => {
     expect(await g.check(req('Bearer btk_new'))).toMatchObject({ ok: false })
 
     writeTokens(['old', 'btk_old'], ['new', 'btk_new'])
-    // The gate re-reads only when mtime changes. A rewrite in the same tick as
-    // the stat above can keep the old mtime, and the clock jump below only
-    // gets past the 2s stat guard.
-    const bumped = new Date(Date.now() + 10_000)
-    utimesSync(tokensFile, bumped, bumped)
     clock += 5000 // past the 2s re-read guard
+    expect(await g.check(req('Bearer btk_new'))).toMatchObject({ ok: true, name: 'new' })
+  })
+
+  it('picks up a same-length replacement even when the mtime does not move', async () => {
+    writeTokens(['old', 'btk_old'])
+    const stamp = new Date('2026-09-13T08:30:00Z')
+    utimesSync(tokensFile, stamp, stamp)
+    let clock = 1_000_000
+    const g = gate('0.0.0.0', 20, () => clock)
+    expect(await g.check(req('Bearer btk_old'))).toMatchObject({ ok: true, name: 'old' })
+
+    // Same byte length, same timestamp. A gate that trusts mtime keeps the
+    // revoked token and never sees the new one.
+    writeTokens(['new', 'btk_new'])
+    utimesSync(tokensFile, stamp, stamp)
+    clock += 5000
+    expect(await g.check(req('Bearer btk_old'))).toMatchObject({ ok: false })
     expect(await g.check(req('Bearer btk_new'))).toMatchObject({ ok: true, name: 'new' })
   })
 
