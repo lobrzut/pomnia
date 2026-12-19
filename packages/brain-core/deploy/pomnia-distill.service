@@ -42,6 +42,15 @@ CPUSchedulingPolicy=idle
 Environment=BRAIN_EMBED_BACKEND=fastembed
 Environment=BRAIN_EMBED_CACHE=/var/lib/pomnia/embed-cache
 
+; Session notes (vault/sessions and vault/sessions/checkpoints) are not in the
+; inbox until this is 1. The first run records state/distill-session-feed.json
+; and does not enqueue older files. Set BACKFILL_DAYS for one run to pull a
+; recent window; the cap is how many new inbox files that run may add.
+; Same session path is never enqueued twice (ledger + inbox id).
+Environment=BRAIN_DISTILL_FROM_SESSIONS=0
+Environment=BRAIN_DISTILL_ENQUEUE_CAP=20
+Environment=BRAIN_DISTILL_BACKFILL_DAYS=0
+
 ; Same sandbox as the server. ProtectSystem=strict makes everything read-only
 ; except the paths below, which install.sh appends when the vault lives on its
 ; own mount.

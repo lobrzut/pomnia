@@ -33,8 +33,8 @@ Różnica to nie tylko „ONNX vs Ollama embed”. Linux **przejmuje destylację
 |--|--|
 | **Kod** | `packages/brain-core/src/distill/` (port z Desktop `src/core/brain/distill.ts`) |
 | **API** | `GET/POST /admin/distill`, `POST /admin/distill/cancel` |
-| **CLI** | `brain-core --distill` · `--distill-dry-run` · `--file conversations.json` |
-| **Inbox** | `vault/state/distill-inbox/*.json` (Desktop Connect→enqueue = TODO) |
+| **CLI** | `brain-core --distill` · `--distill-dry-run` · `--file conversations.json` · `--enqueue-sessions` |
+| **Inbox** | `vault/state/distill-inbox/*.json`. Sesje agentów wchodzą tu dopiero przy `BRAIN_DISTILL_FROM_SESSIONS=1` (patrz niżej) |
 | **Zapis** | `vault/distilled/` (+ `_review/` / `_weak/`), ledger `state/distill-ledger.json` |
 | **Health** | `/healthz` → `distill.{enabled,runnable,phase}` (model redacted publicznie) |
 
@@ -80,6 +80,25 @@ ls /tmp/pomnia-distill-smoke/vault/distilled/
 ```
 
 **Nie** flipujemy claim/Sejf / produkcyjnego RO bez osobnej prośby Helluka.
+
+## Skąd biorą się sesje (inbox był pusty)
+
+`checkpoint_session` i `save_conversation` lądują w `vault/sessions/checkpoints/` oraz `vault/sessions/*.md`. Destylacja czyta wyłącznie `state/distill-inbox/*.json`, więc same checkpointy nigdy nie stają się notatkami w `distilled/`.
+
+Feed jest **wyłączony**, dopóki nie ustawisz `BRAIN_DISTILL_FROM_SESSIONS=1` (albo jednorazowo `--enqueue-sessions`). Pierwsze uruchomienie zapisuje `vault/state/distill-session-feed.json` (`armedAt`) i **nie** wrzuca starszych plików — kilka tysięcy historycznych checkpointów zostaje na miejscu. Kolejne `--distill` dokłada notatki nowsze niż `armedAt`, najstarsze pierwsze, najwyżej `BRAIN_DISTILL_ENQUEUE_CAP` (domyślnie 20) nowych plików na raz.
+
+`--backfill-days N` dorzuca pliki z mtime z ostatnich N dni, nadal pod limitem. Ten sam plik (sha256 ścieżki względem vaulta) nie wchodzi drugi raz: id w ledgerze albo już w inboxie = pominięty.
+
+Feed czyta tylko `sessions/*.md` i `sessions/checkpoints/*.md`. Nie zapisuje `skills/`, `prompts/`, `USER.md` ani `AGENTS.md`.
+
+Kontener, który już destyluje (np. `pomnia-kvm-core`, `BRAIN_DISTILL=1`, timer `daemon.js --distill`): env musi być na **tym** procesie, nie tylko na długo żyjącym serwerze. Przykład i drop-in systemd: `packages/brain-core/deploy/README.md` (sekcja „Feeding agent sessions into distill”).
+
+```bash
+# podgląd kolejki, bez Ollamy; bez --backfill-days nic starego nie wejdzie
+docker exec pomnia-kvm-core \
+  node dist/daemon.js --enqueue-sessions \
+  --data-dir /var/lib/pomnia --vault-root /var/lib/pomnia/vault
+```
 
 ## KVM
 

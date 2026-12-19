@@ -167,4 +167,35 @@ describe('distill config', () => {
     } as NodeJS.ProcessEnv)
     expect(cfg.distillModel).toBe('qwen2.5:32b')
   })
+
+  it('leaves the session feed off until asked', async () => {
+    const cfg = await loadConfig([...base], {})
+    expect(cfg.distillFromSessions).toBe(false)
+    expect(cfg.distillEnqueueCap).toBe(20)
+    expect(cfg.distillBackfillDays).toBe(0)
+  })
+
+  it('takes the session feed from env, and lets flags override it', async () => {
+    const cfg = await loadConfig([...base, '--enqueue-cap', '5', '--backfill-days', '14'], {
+      BRAIN_DISTILL_FROM_SESSIONS: '1',
+      BRAIN_DISTILL_ENQUEUE_CAP: '40',
+      BRAIN_DISTILL_BACKFILL_DAYS: '2',
+    } as NodeJS.ProcessEnv)
+    expect(cfg.distillFromSessions).toBe(true)
+    expect(cfg.distillEnqueueCap).toBe(5)
+    expect(cfg.distillBackfillDays).toBe(14)
+  })
+
+  it('turns the session feed on with --from-sessions', async () => {
+    const cfg = await loadConfig([...base, '--from-sessions'], {
+      BRAIN_DISTILL_FROM_SESSIONS: '0',
+    } as NodeJS.ProcessEnv)
+    expect(cfg.distillFromSessions).toBe(true)
+  })
+
+  it('refuses a cap that is not a bounded integer', async () => {
+    await expect(
+      loadConfig([...base], { BRAIN_DISTILL_ENQUEUE_CAP: 'nope' } as NodeJS.ProcessEnv),
+    ).rejects.toThrow(/BRAIN_DISTILL_ENQUEUE_CAP/)
+  })
 })

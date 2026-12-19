@@ -13,6 +13,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { validateOllamaUrl } from '../admin/settings.js'
 import { DEFAULT_DISTILL_MODEL } from '../distill/ollamaChat.js'
+import { DEFAULT_ENQUEUE_CAP, MAX_BACKFILL_DAYS, MAX_ENQUEUE_CAP } from '../distill/sessionFeed.js'
 import {
   defaultEmbedCacheDir,
   parseEmbedBackend,
@@ -123,6 +124,21 @@ export interface BrainConfig {
   distillModel: string
 
   /**
+   * Copy new `sessions/` and `sessions/checkpoints/` notes into the distill
+   * inbox at the start of `--distill`. Off by default: the historical
+   * checkpoint pile is not enqueued. Env: BRAIN_DISTILL_FROM_SESSIONS=1.
+   */
+  distillFromSessions: boolean
+  /** New inbox files per feed run. Env: BRAIN_DISTILL_ENQUEUE_CAP. Flag: --enqueue-cap. */
+  distillEnqueueCap: number
+  /**
+   * Also consider session notes with mtime in the last N days, even when
+   * that is before the feed was armed. 0 keeps the historical pile out.
+   * Env: BRAIN_DISTILL_BACKFILL_DAYS. Flag: --backfill-days.
+   */
+  distillBackfillDays: number
+
+  /**
    * Bearer auth. Skipped when host === 127.0.0.1 (localhost trust, Pomnia-embedded
    * mode); enforced otherwise. Token file path optional — defaults to
    * `<dataDir>/mcp-tokens.json`. Format identical to Python impl.
@@ -161,6 +177,9 @@ export function defaultConfig(): BrainConfig {
     embedCacheDir: defaultEmbedCacheDir(dataDir),
     distillEnabled: true,
     distillModel: DEFAULT_DISTILL_MODEL,
+    distillFromSessions: false,
+    distillEnqueueCap: DEFAULT_ENQUEUE_CAP,
+    distillBackfillDays: 0,
     auth: {
       tokensFile: join(dataDir, 'mcp-tokens.json'),
       maxFailsPerMinute: 20,
@@ -204,6 +223,10 @@ const KNOWN_FLAGS = new Set([
   '--distill-dry-run',
   '--dry-run',
   '--file',
+  '--from-sessions',
+  '--enqueue-sessions',
+  '--enqueue-cap',
+  '--backfill-days',
   '--role',
   '--prefetch-embed',
 ])
@@ -220,6 +243,15 @@ function parsePort(raw: string, source: string): number {
   const n = Number(raw)
   if (!Number.isInteger(n) || n < 1 || n > 65535) {
     throw new Error(`${source} must be an integer between 1 and 65535, got ${JSON.stringify(raw)}`)
+  }
+  return n
+}
+
+/** 0 is a real setting (enqueue nothing / no backfill). A typo is not. */
+function parseBoundedInt(raw: string, source: string, max: number): number {
+  const n = Number(raw)
+  if (!Number.isInteger(n) || n < 0 || n > max) {
+    throw new Error(`${source} must be an integer between 0 and ${max}, got ${JSON.stringify(raw)}`)
   }
   return n
 }
@@ -252,6 +284,26 @@ export async function loadConfig(
   if (env.BRAIN_DISTILL_MODEL) cfg.distillModel = env.BRAIN_DISTILL_MODEL
   // Alias used in older docs / Continuum-era notes.
   if (!env.BRAIN_DISTILL_MODEL && env.BRAIN_CHAT_MODEL) cfg.distillModel = env.BRAIN_CHAT_MODEL
+  if (env.BRAIN_DISTILL_FROM_SESSIONS === '1' || env.BRAIN_DISTILL_FROM_SESSIONS === 'true') {
+    cfg.distillFromSessions = true
+  }
+  if (env.BRAIN_DISTILL_FROM_SESSIONS === '0' || env.BRAIN_DISTILL_FROM_SESSIONS === 'false') {
+    cfg.distillFromSessions = false
+  }
+  if (env.BRAIN_DISTILL_ENQUEUE_CAP) {
+    cfg.distillEnqueueCap = parseBoundedInt(
+      env.BRAIN_DISTILL_ENQUEUE_CAP,
+      'BRAIN_DISTILL_ENQUEUE_CAP',
+      MAX_ENQUEUE_CAP,
+    )
+  }
+  if (env.BRAIN_DISTILL_BACKFILL_DAYS) {
+    cfg.distillBackfillDays = parseBoundedInt(
+      env.BRAIN_DISTILL_BACKFILL_DAYS,
+      'BRAIN_DISTILL_BACKFILL_DAYS',
+      MAX_BACKFILL_DAYS,
+    )
+  }
   if (env.BRAIN_TRUSTED_PROXIES) {
     cfg.auth.trustedProxies = env.BRAIN_TRUSTED_PROXIES.split(',')
       .map((s) => s.trim())
@@ -298,6 +350,13 @@ export async function loadConfig(
     else if (arg === '--sync-peer' && next) cfg.syncPeer = next
     else if (arg === '--archive-target' && next) cfg.archiveTarget = next
     else if (arg === '--distill-model' && next) cfg.distillModel = next
+    else if (arg === '--from-sessions') cfg.distillFromSessions = true
+    else if (arg === '--enqueue-cap' && next !== undefined) {
+      cfg.distillEnqueueCap = parseBoundedInt(next, '--enqueue-cap', MAX_ENQUEUE_CAP)
+    }
+    else if (arg === '--backfill-days' && next !== undefined) {
+      cfg.distillBackfillDays = parseBoundedInt(next, '--backfill-days', MAX_BACKFILL_DAYS)
+    }
     else if (arg === '--tokens-file' && next) {
       cfg.auth.tokensFile = next
       tokensFileExplicit = true

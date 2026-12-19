@@ -353,6 +353,84 @@ docker logs brain-core | head -1     # [brain-core] listening on http://0.0.0.0:
 host with a different Node version yields a binary for the wrong
 `NODE_MODULE_VERSION` and fails on the first query rather than at startup.
 
+## Feeding agent sessions into distill
+
+`checkpoint_session` and `save_conversation` write markdown under
+`vault/sessions/checkpoints/` and `vault/sessions/`. Distill does not read
+those folders. It reads `vault/state/distill-inbox/*.json`. With the feed off,
+the inbox stays empty and a nightly `--distill` has nothing new to do.
+
+The feed is off until you set `BRAIN_DISTILL_FROM_SESSIONS=1` (or pass
+`--from-sessions` / `--enqueue-sessions`). The first run writes
+`vault/state/distill-session-feed.json` with `armedAt` and **does not enqueue
+files older than that instant**, so a vault of thousands of old checkpoints is
+left alone. Each later `--distill` copies notes written after `armedAt` into
+the inbox, oldest first, at most `BRAIN_DISTILL_ENQUEUE_CAP` new files (default
+20). The same vault-relative path is one session: if that id is already in the
+inbox or in `state/distill-ledger.json`, it is not written again.
+
+`--backfill-days N` (or `BRAIN_DISTILL_BACKFILL_DAYS`) also considers notes
+whose mtime is inside the last N days. The cap still applies, so a large
+window drains over successive runs. Leave it at 0 after the catch-up you
+wanted. Deleting the marker re-arms at "now" and drops the history fence;
+pass a backfill if you still want those days.
+
+The feed reads only `sessions/*.md` and `sessions/checkpoints/*.md`. It does
+not write `skills/`, `prompts/`, `USER.md` or `AGENTS.md`. Session text is
+copied into the inbox as data.
+
+### Appliance / KVM container that already distils
+
+On a container such as `pomnia-kvm-core` where `BRAIN_DISTILL=1` and a timer
+already runs `daemon.js --distill`, add the env to **that** process (the
+server process being up is not enough). Image layout in this repo:
+`/opt/pomnia/brain-core`, workdir there, vault at `/var/lib/pomnia/vault`.
+A tarball unit uses `/opt/pomnia-brain-core` and the same data paths.
+
+Confirm the queue before spending a night on the model. This does not call
+Ollama. It arms the marker. With no backfill it enqueues only notes newer
+than this run:
+
+```bash
+docker exec pomnia-kvm-core \
+  node dist/daemon.js --enqueue-sessions \
+  --data-dir /var/lib/pomnia --vault-root /var/lib/pomnia/vault
+```
+
+Pull the last 14 days, still at most 20 files, without leaving a permanent window:
+
+```bash
+docker exec pomnia-kvm-core \
+  node dist/daemon.js --enqueue-sessions --backfill-days 14 --enqueue-cap 20 \
+  --data-dir /var/lib/pomnia --vault-root /var/lib/pomnia/vault
+ls /var/lib/pomnia/vault/state/distill-inbox
+```
+
+Then make the nightly run keep feeding. A systemd drop-in for
+`pomnia-distill.service` (the unit shipped here already has the variables at
+`0` / `20` / `0`; flip the first one):
+
+```ini
+# /etc/systemd/system/pomnia-distill.service.d/sessions.conf
+[Service]
+Environment=BRAIN_DISTILL_FROM_SESSIONS=1
+Environment=BRAIN_DISTILL_ENQUEUE_CAP=20
+Environment=BRAIN_DISTILL_BACKFILL_DAYS=0
+```
+
+```bash
+sudo systemctl daemon-reload
+```
+
+If the timer is `docker exec` into the container, put the same variables on
+the container (compose `environment:`) so the exec inherits them. A one-shot
+backfill stays a flag on that command, not a standing `BACKFILL_DAYS`, unless
+you want every night to keep looking at that window (already-queued ids are
+skipped either way).
+
+`--distill --file conversations.json` does not scan sessions; the file is the
+whole job. `--distill-dry-run` does not write the inbox.
+
 ## Options
 
 | Flag | Env | Default |
@@ -372,6 +450,10 @@ host with a different Node version yields a binary for the wrong
 | `--read-only` | `BRAIN_READ_ONLY` | off |
 | `--reindex` | — | build the index on start, serving meanwhile |
 | `--claim-vault` | — | take write ownership, then exit |
+| `--from-sessions` | `BRAIN_DISTILL_FROM_SESSIONS` | off. On `--distill`, copy new session notes into the inbox first |
+| `--enqueue-sessions` | — | same copy, then exit (no Ollama). Also turns the feed on for a combined `--distill` |
+| `--enqueue-cap` | `BRAIN_DISTILL_ENQUEUE_CAP` | `20` new inbox files per run (max 500) |
+| `--backfill-days` | `BRAIN_DISTILL_BACKFILL_DAYS` | `0` (no historical notes). N includes mtimes in the last N days |
 
 ## Sharing an index with Pomnia Desktop
 

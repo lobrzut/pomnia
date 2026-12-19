@@ -40,7 +40,11 @@ so a remote brain and a desktop brain never fight over one port.
   `fastembed` (built-in ONNX embedder — the server and Docker default, so search works
   with no Ollama on the box). Changing the backend or model means a full reindex.
 - **Distillation** (chat → note) uses an Ollama chat model, `llama3.1:8b` by default,
-  and is optional on a server (`BRAIN_DISTILL`).
+  and is optional on a server (`BRAIN_DISTILL`). It reads `state/distill-inbox`.
+  Agent checkpoints and `save_conversation` notes stay in `sessions/` until
+  `BRAIN_DISTILL_FROM_SESSIONS=1` copies new ones into that inbox (capped, and
+  the historical pile stays put unless you pass a backfill window). See
+  `deploy/README.md`.
 
 ## Running a server
 

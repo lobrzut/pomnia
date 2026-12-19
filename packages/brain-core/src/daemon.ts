@@ -10,6 +10,7 @@
  *   brain-core --reindex                # (re)build the index from the vault on start
  *   brain-core --distill                # one-shot: process distill-inbox (needs writable)
  *   brain-core --distill --file c.json  # distill explicit conversations JSON
+ *   brain-core --enqueue-sessions       # copy new session notes into the distill inbox, then exit
  *   brain-core --distill-dry-run        # probe Ollama generate, no vault writes
  *   brain-core --claim-vault            # take write ownership of the vault, then exit
  *   brain-core --add-token ops --role admin   # issue a machine credential, print it once
@@ -30,6 +31,8 @@ import {
   createDistillJob,
   DEFAULT_DISTILL_MODEL,
   distillRunnable,
+  enqueueSessionFeed,
+  formatSessionFeedLine,
   parseConversation,
   parseConversationsJson,
 } from './distill/index.js'
@@ -113,6 +116,9 @@ async function claimAndExit(config: BrainConfig): Promise<never> {
  *
  * Dry-run only needs Ollama. Full distill needs writable vault + inbox JSON
  * under state/distill-inbox/ (or `--file conversations.json`).
+ * With BRAIN_DISTILL_FROM_SESSIONS=1 (or `--enqueue-sessions` on the same
+ * command), new session notes are copied into that inbox first. `--file`
+ * skips the feed: the file is the whole job.
  * Does NOT remove `--read-only` / claim production — helluk flips that.
  */
 async function distillAndExit(config: BrainConfig, dryRun: boolean): Promise<never> {
@@ -127,6 +133,7 @@ async function distillAndExit(config: BrainConfig, dryRun: boolean): Promise<nev
     })
     writable = ownership.writable
   }
+  const feedEnabled = config.distillFromSessions || process.argv.includes('--enqueue-sessions')
   const jobCfg = {
     enabled: config.distillEnabled !== false,
     model: config.distillModel || DEFAULT_DISTILL_MODEL,
@@ -134,6 +141,13 @@ async function distillAndExit(config: BrainConfig, dryRun: boolean): Promise<nev
     vaultRoot,
     writable,
     readOnlyFlag: config.readOnly === true,
+    sessionFeed: feedEnabled
+      ? {
+          enabled: true,
+          cap: config.distillEnqueueCap,
+          backfillDays: config.distillBackfillDays,
+        }
+      : undefined,
   }
   const job = createDistillJob(() => jobCfg)
 
@@ -317,6 +331,35 @@ async function addUserAndExit(config: BrainConfig, argv: string[]): Promise<neve
   process.exit(0)
 }
 
+/**
+ * Fill the distill inbox from session notes and exit. No Ollama call.
+ *
+ * `--enqueue-sessions` is the opt-in for this process even when
+ * BRAIN_DISTILL_FROM_SESSIONS is unset, so an operator can backfill once
+ * without leaving the feed on. The vault still has to be writable: a replica
+ * must not grow an inbox the writer will never see as its own.
+ */
+async function enqueueSessionsAndExit(config: BrainConfig): Promise<never> {
+  const vaultRoot = config.vaultRoot ?? join(config.dataDir, 'vault')
+  const me = await localWriterIdentity(config.dataDir, config.instanceLabel ?? hostname())
+  const ownership = await resolveVaultOwnership({
+    vaultRoot,
+    me,
+    forceReadOnly: config.readOnly === true,
+  })
+  if (!ownership.writable) {
+    console.error('[pomnia-core] session feed refused: vault is read-only')
+    process.exit(1)
+  }
+  const result = await enqueueSessionFeed({
+    vaultRoot,
+    cap: config.distillEnqueueCap,
+    backfillDays: config.distillBackfillDays,
+  })
+  console.error(formatSessionFeedLine(result))
+  process.exit(0)
+}
+
 async function main(): Promise<void> {
   installCrashReporting()
   const config = await loadConfig(process.argv.slice(2), process.env)
@@ -324,6 +367,9 @@ async function main(): Promise<void> {
   if (process.argv.includes('--add-user')) await addUserAndExit(config, process.argv)
   if (process.argv.includes('--add-token')) await addTokenAndExit(config, process.argv)
   if (process.argv.includes('--claim-vault')) await claimAndExit(config)
+  if (process.argv.includes('--enqueue-sessions') && !process.argv.includes('--distill')) {
+    await enqueueSessionsAndExit(config)
+  }
   if (process.argv.includes('--distill-dry-run')) await distillAndExit(config, true)
   if (process.argv.includes('--distill')) await distillAndExit(config, false)
   if (process.argv.includes('--prefetch-embed')) {

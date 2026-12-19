@@ -54,3 +54,12 @@ export {
   pendingOnly,
   DISTILL_INBOX_REL,
 } from './inbox.js'
+export {
+  enqueueSessionFeed,
+  formatSessionFeedLine,
+  DEFAULT_ENQUEUE_CAP,
+  MAX_ENQUEUE_CAP,
+  MAX_BACKFILL_DAYS,
+  SESSION_FEED_STATE_REL,
+} from './sessionFeed.js'
+export type { SessionFeedInput, SessionFeedResult } from './sessionFeed.js'

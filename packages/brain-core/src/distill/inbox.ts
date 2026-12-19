@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Pomnia
 /**
  * Distill inbox: JSON conversation files under vault/state/distill-inbox/.
- * Desktop Connect→enqueue can drop files here later; CLI/admin can POST bodies.
+ * The session feed (opt-in) drops agent session notes here; CLI/admin can POST bodies.
  */
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
