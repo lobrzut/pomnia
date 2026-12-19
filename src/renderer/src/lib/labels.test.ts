@@ -16,6 +16,13 @@ describe('uiLabels', () => {
     expect(uiLabels().skillsUncategorised).toBe('uncategorised')
   })
 
+  it('names the older-server inbox status in Polish and English', () => {
+    expect(uiLabels().inboxNeedsNewerServer).toBe('Wymaga nowszej wersji serwera')
+    setUiLocaleCache('en')
+    invalidateUiLabelsCache()
+    expect(uiLabels().inboxNeedsNewerServer).toBe('Requires a newer server version')
+  })
+
   it('returns Polish labels regardless of simple mode flag', () => {
     const simple = uiLabels(true)
     const advanced = uiLabels(false)

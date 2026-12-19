@@ -22,7 +22,20 @@ export interface RemoteInboxItem {
 
 export type RemoteInboxResult<T> =
   | { ok: true; value: T }
-  | { ok: false; reason: 'no-url' | 'no-token' | 'rejected' | 'unreachable'; detail: string }
+  | {
+      ok: false
+      reason: 'no-url' | 'no-token' | 'rejected' | 'unreachable' | 'server-too-old'
+      detail: string
+    }
+
+/**
+ * Older brain-core builds have no `/admin/inbox` route, so listing 404s.
+ * That is a missing feature, not a broken request. Accept and discard 404
+ * when the item is gone, so those stay `rejected`.
+ */
+export function inboxListUnsupported(path: string, method: string, status: number): boolean {
+  return path === '/admin/inbox' && method === 'GET' && status === 404
+}
 
 async function call<T>(opts: {
   brainUrl?: string
@@ -60,6 +73,9 @@ async function call<T>(opts: {
         parsed && typeof parsed === 'object' && typeof (parsed as { detail?: unknown }).detail === 'string'
           ? (parsed as { detail: string }).detail
           : `${opts.path} → ${r.status}`
+      if (inboxListUnsupported(opts.path, opts.method, r.status)) {
+        return { ok: false, reason: 'server-too-old', detail }
+      }
       return { ok: false, reason: 'rejected', detail }
     }
     return { ok: true, value: parsed as T }
