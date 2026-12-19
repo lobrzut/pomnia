@@ -10,7 +10,7 @@ import { relativeTime } from '../lib/format'
 import { uiLabels } from '../lib/labels'
 import { api } from '../lib/api'
 import { skillForAgent } from '../lib/copyForAgent'
-import { referenceForAgent, skillCallName } from '@core/brain/agentReference'
+import { referenceForAgent, referenceForCategory, skillCallName } from '@core/brain/agentReference'
 import type { LocalSkillEntry } from '../lib/types'
 import { useStore } from '../store/useStore'
 
@@ -110,6 +110,8 @@ export default function Skills() {
   const [imported, setImported] = useState<LocalSkillEntry[]>([])
   const [openCategory, setOpenCategory] = useState<string | null>(null)
   const toast = useStore((st) => st.toast)
+  const pickedCategories = useStore((s) => s.agentPick.categories)
+  const togglePickCategory = useStore((s) => s.togglePickCategory)
   const editor = useEditableFile<LocalSkillEntry>({
     read: (s) => api.skillsRead(s.path),
     write: (s, text) => api.skillsWrite(s.path, text),
@@ -220,14 +222,25 @@ export default function Skills() {
                 count={imported.length}
                 empty={labels.skillsEmptyImported}
               >
-                {byCategory(imported).map((g) => (
-                  <ListRow
-                    key={g.category || '(flat)'}
-                    title={g.category || labels.skillsUncategorised}
-                    subtitle={labels.skillsCategoryCount(g.skills.length)}
-                    onOpen={() => setOpenCategory(g.category)}
-                  />
-                ))}
+                {byCategory(imported).map((g) => {
+                  const pointer = referenceForCategory(g.category)
+                  return (
+                    <ListRow
+                      key={g.category || '(flat)'}
+                      title={g.category || labels.skillsUncategorised}
+                      subtitle={labels.skillsCategoryCount(g.skills.length)}
+                      onOpen={() => setOpenCategory(g.category)}
+                      copyText={
+                        pointer
+                          ? async () => ({ text: pointer, detail: labels.copiedCategory })
+                          : undefined
+                      }
+                      picked={pickedCategories.some((p) => p.name === g.category)}
+                      onTogglePick={pointer ? () => togglePickCategory(g.category) : undefined}
+                      pickLabel={labels.pickAddCategory}
+                    />
+                  )
+                })}
               </ListSection>
             ) : (
               <ListSection

@@ -16,10 +16,12 @@
  *
  * A click on a skill or prompt row copies a `Pomnia MCP:` reference, which an
  * agent with Pomnia connected resolves with its own tools; "Copy text" hands
- * over the text itself, for an agent without Pomnia. The paragraph that stood
- * here said a click copies the name, and kept saying it for a release after
- * the click stopped doing that — so if the click changes again, this changes
- * in the same commit.
+ * over the text itself, for an agent without Pomnia. A category row is the
+ * exception: the click opens the category, and "Kopiuj kategorię" copies a
+ * pointer to that folder in Pomnia. The paragraph that stood here said a
+ * click copies the name, and kept saying it for a release after the click
+ * stopped doing that — so if the click changes again, this changes in the
+ * same commit.
  *
  * Actions sit in one wrapping row, not a column. A column made every card as
  * tall as Edytuj + Kopiuj treść + Usuń, and on a narrow Mini window that
@@ -131,6 +133,7 @@ export function ListRow({
   copyBody,
   picked,
   onTogglePick,
+  pickLabel,
   pickUnavailable,
   onDelete,
   deleteLabel,
@@ -152,8 +155,10 @@ export function ListRow({
   copyBody?: () => Promise<string>
   /** Whether this row is in the shared reference. */
   picked?: boolean
-  /** Shows the pick box. Leave unset for rows that are not skills or prompts. */
+  /** Shows the pick box. Leave unset for rows that are not skills, prompts, or categories. */
   onTogglePick?: () => void
+  /** Tooltip and accessible name for the pick box. Defaults to the skill wording. */
+  pickLabel?: string
   /** Why this row cannot join a reference. Disables the box and says why on hover. */
   pickUnavailable?: string
   onDelete?: () => void
@@ -190,7 +195,10 @@ export function ListRow({
   }, [armed])
 
   const facts = (meta ?? []).filter((m): m is string => Boolean(m))
-  const activate = copyText ? () => void copyRow() : onOpen
+  // A category row has both: the click opens the folder, the button copies
+  // the pointer. A skill row has only copyText, so the click copies.
+  const clickCopies = Boolean(copyText) && !onOpen
+  const activate = clickCopies ? () => void copyRow() : onOpen
 
   return (
     <div
@@ -200,21 +208,21 @@ export function ListRow({
         activate && 'cursor-pointer hover:bg-white/[0.03]',
       )}
       onClick={activate ? () => activate() : undefined}
-      title={copyText ? labels.rowCopyReference : undefined}
+      title={clickCopies ? labels.rowCopyReference : undefined}
     >
       {onTogglePick && (
         // The wrapper carries the tooltip because a disabled input shows none,
         // and it swallows the click so ticking a box never also copies the row.
         <span
           className="no-drag mt-0.5 shrink-0"
-          title={pickUnavailable ?? labels.pickAdd}
+          title={pickUnavailable ?? pickLabel ?? labels.pickAdd}
           onClick={(e) => e.stopPropagation()}
         >
           <input
             type="checkbox"
             checked={Boolean(picked)}
             disabled={Boolean(pickUnavailable)}
-            aria-label={pickUnavailable ?? labels.pickAdd}
+            aria-label={pickUnavailable ?? pickLabel ?? labels.pickAdd}
             onChange={() => onTogglePick()}
             className="h-3.5 w-3.5 cursor-pointer accent-iris disabled:cursor-not-allowed disabled:opacity-30"
           />
@@ -223,7 +231,7 @@ export function ListRow({
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5">
           <span className={clsx('truncate font-semibold text-ink', isMini ? 'text-[15px]' : 'text-sm')}>{title}</span>
-          {copyText &&
+          {clickCopies &&
             (copied ? (
               <Check className="h-3 w-3 shrink-0 text-mint" />
             ) : (
@@ -262,6 +270,23 @@ export function ListRow({
             {a.label}
           </button>
         ))}
+        {copyText && onOpen && (
+          <button
+            type="button"
+            title={labels.rowCopyCategoryHint}
+            className={clsx(
+              'no-drag inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg font-medium text-iris hover:bg-white/5 hover:text-cyan',
+              isMini ? 'px-2.5 py-1.5 text-[13px]' : 'px-2 py-1 text-[11px]',
+            )}
+            onClick={(e) => {
+              e.stopPropagation()
+              void copy(copyText)
+            }}
+          >
+            <Copy className="h-3 w-3" />
+            {labels.rowCopyCategory}
+          </button>
+        )}
         {copyBody && (
           <button
             type="button"
@@ -314,26 +339,28 @@ export function ListRow({
  * The shared reference, while anything is picked.
  *
  * Rendered on all four list pages — Skills and Prompts, desktop and Mini —
- * because the pick is one list across them: mixing a skill with a prompt means
- * starting on one page and finishing on the other. Nothing picked renders
- * nothing; a bar that is always there is a bar people stop seeing.
+ * because the pick is one list across them: mixing a skill with a prompt, or
+ * a category with a skill, means starting on one page and finishing on the
+ * other. Nothing picked renders nothing; a bar that is always there is a bar
+ * people stop seeing.
  */
 export function AgentPickBar() {
   const labels = uiLabels()
   const copy = useCopy()
   const pick = useStore((s) => s.agentPick)
   const clearPick = useStore((s) => s.clearPick)
-  if (pick.skills.length + pick.prompts.length === 0) return null
+  if (pick.skills.length + pick.prompts.length + pick.categories.length === 0) return null
 
   const reference = referenceForAgent({
     skills: pick.skills.map((s) => s.call),
     prompts: pick.prompts,
+    categories: pick.categories.map((c) => c.name),
   })
   return (
     <GlassCard className="mb-3 flex w-full min-w-0 shrink-0 flex-wrap items-center gap-2 px-3 py-2">
       <div className="min-w-0 flex-1 basis-48">
         <p className="text-xs font-semibold text-ink">
-          {labels.pickSummary(pick.skills.length, pick.prompts.length)}
+          {labels.pickSummary(pick.skills.length, pick.prompts.length, pick.categories.length)}
         </p>
         <p className="truncate font-mono text-[10px] text-ink-faint">{reference.split('\n')[0]}</p>
       </div>

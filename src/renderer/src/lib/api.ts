@@ -832,6 +832,16 @@ function mockBridge(): PomniaBridge {
             sizeBytes: 4200,
             mtimeMs: Date.now() - 3600e3,
           },
+          {
+            kind: 'imported' as const,
+            name: 'art-of-war-skill',
+            description: 'Strategy notes filed under one category',
+            category: 'strategy',
+            path: 'C:/Vault/skills/cli/strategy/art-of-war-skill/SKILL.md',
+            folderPath: 'C:/Vault/skills/cli/strategy/art-of-war-skill',
+            sizeBytes: 2100,
+            mtimeMs: Date.now() - 7200e3,
+          },
         ],
       }
     },
