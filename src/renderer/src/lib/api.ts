@@ -329,6 +329,14 @@ export interface PomniaBridge {
   ): Promise<
     { name: string; unchanged: boolean; created: boolean } | { error: string; detail: string }
   >
+  /**
+   * Create a prompt that is not there yet. An existing name is `conflict`
+   * and the file is left as it was. Saving an edit is `promptsRemoteWrite`.
+   */
+  promptsRemoteCreate(
+    name: string,
+    content: string,
+  ): Promise<{ name: string; created: boolean } | { error: string; detail: string }>
   miniIngestState(): Promise<{
     staged: number
     bytes: number
@@ -1205,6 +1213,15 @@ Treść z {{argumentem}}.
     async promptsRemoteWrite(name) {
       await new Promise((r) => setTimeout(r, 350))
       return { name, unchanged: false, created: false }
+    },
+    async promptsRemoteCreate(name: string) {
+      await new Promise((r) => setTimeout(r, 350))
+      // The sample library already has this one. Creating it again must not
+      // pretend the empty template replaced it.
+      if (name === 'zglos-blad') {
+        return { error: 'conflict' as const, detail: 'already exists: zglos-blad' }
+      }
+      return { name, created: true }
     },
     async miniIngestState() {
       return { staged: 0, bytes: 0, etaSeconds: null, rateSamples: 0 }

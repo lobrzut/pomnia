@@ -21,14 +21,17 @@
  * normalised — normalising an escape attempt turns it into a successful write
  * somewhere unexpected.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { writeFileKeepingPrevSync } from '../archive/durableWrite.js'
 
 import { loadPrompts, PROMPTS_DIR, type PromptArgument } from '../mcp/prompts.js'
 
-export type LibraryError = { error: 'bad-path' | 'not-found' | 'too-large' | 'failed'; detail: string }
+export type LibraryError = {
+  error: 'bad-path' | 'not-found' | 'too-large' | 'failed' | 'conflict'
+  detail: string
+}
 
 /** A skill body over this is not a skill any more. */
 const MAX_BODY_BYTES = 1024 * 1024
@@ -260,21 +263,52 @@ export function readPrompt(vaultRoot: string, name: string): { name: string; con
   return 'error' in r ? r : { name, content: r.content }
 }
 
-/** Unlike skills, a prompt may be created here — the library starts empty. */
+/**
+ * Create one prompt, or refuse.
+ *
+ * The exclusive flag is the whole guarantee. Checking `exists` and then
+ * writing is not: the gap is where a second create, or a create that reused
+ * the edit door, replaces a prompt with the empty template. `wx` fails with
+ * EEXIST when the name is taken and does not open the file, so the bytes
+ * already there are not rewritten. Editing stays on `writePrompt`.
+ */
+export function createPrompt(
+  vaultRoot: string,
+  name: string,
+  content: string,
+): { name: string; created: true } | LibraryError {
+  if (!isSafePromptName(name)) return { error: 'bad-path', detail: name }
+  if (Buffer.byteLength(content, 'utf8') > MAX_BODY_BYTES) {
+    return { error: 'too-large', detail: `over ${MAX_BODY_BYTES / 1024} kB` }
+  }
+  const dir = join(vaultRoot, PROMPTS_DIR)
+  const file = join(dir, `${name}.md`)
+  try {
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(file, content, { encoding: 'utf8', flag: 'wx' })
+    return { name, created: true }
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code
+    if (code === 'EEXIST') return { error: 'conflict', detail: `already exists: ${name}` }
+    return { error: 'failed', detail: (e as Error).message }
+  }
+}
+
+/**
+ * Save over a prompt that already exists.
+ *
+ * Creating is `createPrompt`. This door used to do both, so Mini's "add"
+ * button — which sends the empty template through the same write as an
+ * edit — replaced whatever was already stored under that name.
+ */
 export function writePrompt(
   vaultRoot: string,
   name: string,
   content: string,
-): { name: string; unchanged: boolean; created: boolean } | LibraryError {
+): { name: string; unchanged: boolean; created: false } | LibraryError {
   if (!isSafePromptName(name)) return { error: 'bad-path', detail: name }
-  const dir = join(vaultRoot, PROMPTS_DIR)
-  const file = join(dir, `${name}.md`)
-  const existed = existsSync(file)
-  try {
-    if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
-  } catch (e) {
-    return { error: 'failed', detail: (e as Error).message }
-  }
+  const file = join(vaultRoot, PROMPTS_DIR, `${name}.md`)
+  if (!existsSync(file)) return { error: 'not-found', detail: name }
   const r = writeText(file, content)
-  return 'error' in r ? r : { name, unchanged: r.unchanged, created: !existed }
+  return 'error' in r ? r : { name, unchanged: r.unchanged, created: false }
 }

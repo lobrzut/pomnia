@@ -26,6 +26,7 @@ export type RemoteLibraryError =
   | 'server-too-old'
   | 'unsafe-path'
   | 'not-found'
+  | 'conflict'
   | 'failed'
 
 export interface RemoteSkillRow {

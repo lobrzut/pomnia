@@ -66,11 +66,31 @@ async function post(
  * and each has an obvious next step, which the user can only take if we say
  * which one happened.
  */
+/** The server's JSON error, when the body is one. A sliced or HTML body is not. */
+function libraryBody(text: string): { error?: string; detail?: string } | null {
+  try {
+    const v = JSON.parse(text) as { error?: unknown; detail?: string }
+    if (!v || typeof v !== 'object') return null
+    return {
+      error: typeof v.error === 'string' ? v.error : undefined,
+      detail: typeof v.detail === 'string' ? v.detail : undefined,
+    }
+  } catch {
+    return null
+  }
+}
+
 function reason(e: unknown): { error: RemoteLibraryError; detail: string } {
   if (e instanceof HttpError) {
+    const body = libraryBody(e.message)
+    const detail = body?.detail || e.message
+    // 409 is a name that already exists. A missing *route* is also 404, and
+    // that one means an old server; a library `not-found` says which file.
+    if (e.status === 409 || body?.error === 'conflict') return { error: 'conflict', detail }
+    if (body?.error === 'not-found') return { error: 'not-found', detail }
     if (e.status === 401 || e.status === 403) return { error: 'unauthorized', detail: e.message }
     if (e.status === 404) return { error: 'server-too-old', detail: e.message }
-    if (e.status === 400) return { error: 'unsafe-path', detail: e.message }
+    if (e.status === 400) return { error: 'unsafe-path', detail }
   }
   return { error: 'failed', detail: (e as Error)?.message ?? String(e) }
 }
@@ -239,6 +259,30 @@ export async function writeRemotePrompt(
       created?: boolean
     }
     return { name, unchanged: r?.unchanged === true, created: r?.created === true }
+  } catch (e) {
+    return reason(e)
+  }
+}
+
+/**
+ * Create a prompt. This is not the edit door: an existing name comes back as
+ * `conflict` and the server does not write. The token stays in the
+ * Authorization header; it is not put in the body or the error detail.
+ */
+export async function createRemotePrompt(
+  name: string,
+  content: string,
+  url?: string,
+  token?: string,
+): Promise<LibraryResult<{ name: string; created: boolean }>> {
+  const bad = guard(url, token)
+  if (bad) return bad
+  if (!isSafePromptName(name)) return { error: 'unsafe-path', detail: name }
+  try {
+    const r = (await post(url!, '/admin/prompts/create', token!.trim(), { name, content })) as {
+      created?: boolean
+    }
+    return { name, created: r?.created === true }
   } catch (e) {
     return reason(e)
   }

@@ -32,6 +32,7 @@ export function MarkdownEditor({
   saveLabel,
   saving = false,
   dirty,
+  pending = false,
 }: {
   title: string
   /** The path, usually — where this file actually is. */
@@ -44,6 +45,11 @@ export function MarkdownEditor({
   saveLabel?: string
   saving?: boolean
   dirty: boolean
+  /**
+   * The document is open but its body has not arrived. Typing or saving now
+   * would record whatever is on screen — often empty, or a previous file.
+   */
+  pending?: boolean
 }) {
   const labels = uiLabels()
   return (
@@ -61,7 +67,7 @@ export function MarkdownEditor({
           </Button>
           {/* Disabled while unchanged: a save button that is always live
               invites a write that has nothing to write. */}
-          <Button onClick={onSave} disabled={saving || !dirty}>
+          <Button onClick={onSave} disabled={saving || pending || !dirty}>
             {saving ? <Spinner className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
             {saveLabel ?? labels.skillsSave}
           </Button>
@@ -69,13 +75,17 @@ export function MarkdownEditor({
       </div>
       <textarea
         value={text}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          if (!pending) onChange(e.target.value)
+        }}
+        readOnly={pending}
+        aria-busy={pending}
         spellCheck={false}
         aria-label={title}
         className="no-drag h-[46vh] w-full resize-y rounded-xl border border-white/10 bg-black/30 p-3 font-mono text-[12px] leading-relaxed text-ink"
       />
       <p className="mt-2 text-[11px] text-ink-faint">
-        {dirty ? labels.skillsDirty : labels.skillsSavedHint}
+        {pending ? labels.editorLoading : dirty ? labels.skillsDirty : labels.skillsSavedHint}
       </p>
     </GlassCard>
   )

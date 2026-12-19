@@ -21,6 +21,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
 import {
+  createPrompt,
   createSkillPackage,
   deletePrompt,
   deleteSkill,
@@ -457,14 +458,21 @@ export async function handleAdmin(req: AdminRequest, deps: AdminDeps): Promise<A
     return libraryResult(readPrompt(root, str(req.body, 'name')))
   }
 
+  if (path === '/admin/prompts/create' && method === 'POST') {
+    const root = deps.vaultRoot()
+    if (!root) return j(503, { error: 'no_vault' })
+    const name = str(req.body, 'name')
+    const r = createPrompt(root, name, str(req.body, 'content'))
+    if (!('error' in r)) audit(req.actor, `created prompt ${name}`)
+    return libraryResult(r)
+  }
+
   if (path === '/admin/prompts/write' && method === 'POST') {
     const root = deps.vaultRoot()
     if (!root) return j(503, { error: 'no_vault' })
     const name = str(req.body, 'name')
     const r = writePrompt(root, name, str(req.body, 'content'))
-    if (!('error' in r) && !r.unchanged) {
-      audit(req.actor, `${r.created ? 'created' : 'edited'} prompt ${name}`)
-    }
+    if (!('error' in r) && !r.unchanged) audit(req.actor, `edited prompt ${name}`)
     return libraryResult(r)
   }
 
@@ -490,7 +498,16 @@ function str(body: unknown, key: string): string {
 function libraryResult<T extends object>(r: T | LibraryError): AdminResponse {
   if (!('error' in r)) return j(200, r)
   const e = r as LibraryError
-  const status = e.error === 'bad-path' ? 400 : e.error === 'not-found' ? 404 : e.error === 'too-large' ? 413 : 500
+  const status =
+    e.error === 'bad-path'
+      ? 400
+      : e.error === 'not-found'
+        ? 404
+        : e.error === 'conflict'
+          ? 409
+          : e.error === 'too-large'
+            ? 413
+            : 500
   return j(status, e)
 }
 
