@@ -34,14 +34,41 @@ describe('probeTokenRole', () => {
     expect(r.detail).toContain('fetch failed')
   })
 
-  it('sends the token as a Bearer header and asks the right route', async () => {
-    let seen: { url: string; auth: string } | null = null
+  it('asks whoami first and falls back to the admin API when that is not a scope document', async () => {
+    const seen: { url: string; auth: string }[] = []
     const spy = (async (url: string, init: RequestInit) => {
-      seen = { url, auth: (init.headers as Record<string, string>).Authorization }
+      seen.push({ url, auth: (init.headers as Record<string, string>).Authorization })
       return new Response('{"tokens":[]}', { status: 200 })
     }) as unknown as typeof fetch
-    await probeTokenRole({ baseUrl: 'http://b:7865/', token: ' btk_x ', fetchImpl: spy })
-    expect(seen).toEqual({ url: 'http://b:7865/admin/tokens', auth: 'Bearer btk_x' })
+    const r = await probeTokenRole({ baseUrl: 'http://b:7865/', token: ' btk_x ', fetchImpl: spy })
+    expect(r.role).toBe('admin')
+    expect(r.via).toBe('legacy')
+    expect(seen).toEqual([
+      { url: 'http://b:7865/mcp/whoami', auth: 'Bearer btk_x' },
+      { url: 'http://b:7865/admin/tokens', auth: 'Bearer btk_x' },
+    ])
+  })
+
+  it('reads scopes from whoami and does not call the admin API', async () => {
+    const seen: string[] = []
+    const spy = (async (url: string) => {
+      seen.push(url)
+      return new Response(JSON.stringify({ role: 'agent', scopes: ['mcp:read', 'vault:sync', 'notes:write'] }), {
+        status: 200,
+      })
+    }) as unknown as typeof fetch
+    const r = await probeTokenRole({ baseUrl: 'http://b:7865', token: 'btk_x', fetchImpl: spy })
+    expect(r.role).toBe('scoped')
+    expect(r.via).toBe('whoami')
+    expect(seen).toEqual(['http://b:7865/mcp/whoami'])
+  })
+
+  it('treats a whoami token that can mint as admin', async () => {
+    const spy = (async () =>
+      new Response(JSON.stringify({ role: 'admin', scopes: ['tokens:admin', 'mcp:read'] }), {
+        status: 200,
+      })) as unknown as typeof fetch
+    expect((await probeTokenRole({ baseUrl: 'http://b', token: 'btk_x', fetchImpl: spy })).role).toBe('admin')
   })
 
   it('treats an empty token as not-admin without calling anything', async () => {

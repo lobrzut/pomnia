@@ -14,6 +14,7 @@
  *   brain-core --distill-dry-run        # probe Ollama generate, no vault writes
  *   brain-core --claim-vault            # take write ownership of the vault, then exit
  *   brain-core --add-token ops --role admin   # issue a machine credential, print it once
+ *   brain-core --add-token mini --role agent --scopes mcp:read,notes:write,vault:sync --expires 2027-01-01T00:00:00Z
  *   brain-core --add-user helluk --role admin # create a panel account (password on stdin)
  *
  * When Pomnia embeds brain-core, it doesn't go through this file — the Electron
@@ -47,6 +48,7 @@ import {
   resolveVaultOwnership,
 } from './storage/vaultOwner.js'
 import { createToken } from './admin/tokens.js'
+import { parseExpiresAt } from './mcp/scopes.js'
 import { createUser } from './admin/users.js'
 
 /**
@@ -246,11 +248,35 @@ async function addTokenAndExit(config: BrainConfig, argv: string[]): Promise<nev
   const name = argv[at + 1]
   const roleFlag = argv.indexOf('--role')
   const role = roleFlag >= 0 && argv[roleFlag + 1] === 'admin' ? 'admin' : 'agent'
+  const scopesFlag = argv.indexOf('--scopes')
+  const scopes =
+    scopesFlag >= 0 && argv[scopesFlag + 1] && !argv[scopesFlag + 1].startsWith('--')
+      ? argv[scopesFlag + 1].split(',').map((s) => s.trim()).filter(Boolean)
+      : undefined
+  const expiresFlag = argv.indexOf('--expires')
+  const expiresRaw =
+    expiresFlag >= 0 && argv[expiresFlag + 1] && !argv[expiresFlag + 1].startsWith('--')
+      ? argv[expiresFlag + 1]
+      : undefined
   if (!name || name.startsWith('--')) {
-    console.error('usage: brain-core --add-token <name> [--role admin]')
+    console.error('usage: brain-core --add-token <name> [--role admin] [--scopes a,b] [--expires <ISO date>]')
     process.exit(2)
   }
-  const r = await createToken(config.auth.tokensFile, { name, role })
+  let expiresAt: string | undefined
+  if (expiresRaw) {
+    const parsed = parseExpiresAt(expiresRaw)
+    if (!parsed.ok) {
+      console.error(`[pomnia-core] ${parsed.detail}`)
+      process.exit(1)
+    }
+    expiresAt = parsed.expiresAt
+  }
+  const r = await createToken(config.auth.tokensFile, {
+    name,
+    role,
+    ...(scopes ? { scopes } : {}),
+    ...(expiresAt ? { expiresAt } : {}),
+  })
   if (!r.ok) {
     console.error(`[pomnia-core] ${r.detail}`)
     process.exit(1)

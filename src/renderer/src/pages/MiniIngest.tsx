@@ -180,6 +180,8 @@ export default function MiniIngest() {
         </div>
       </div>
 
+      <InboxQueue />
+
       {/*
         The distiller, and where it lives. Nothing here assumes localhost:
         the reason to run Mini is usually that the heavy parts are on another
@@ -392,5 +394,64 @@ export default function MiniIngest() {
         )}
       </GlassCard>
     </div>
+  )
+}
+
+/** The queue agents append to. Accept and discard only — nothing here writes a skill. */
+function InboxQueue() {
+  const labels = uiLabels()
+  const toast = useStore((s) => s.toast)
+  const [items, setItems] = useState<{ id: string; title: string; source: string }[]>([])
+  const [detail, setDetail] = useState('')
+
+  const load = useCallback(async () => {
+    const r = await api.inboxList()
+    if (!r.ok) {
+      setDetail(r.detail)
+      setItems([])
+      return
+    }
+    setDetail('')
+    setItems(r.value.items)
+  }, [])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  async function act(id: string, dest: 'notes' | 'sessions' | 'discard') {
+    const r = dest === 'discard' ? await api.inboxDiscard(id) : await api.inboxAccept(id, dest)
+    if (!r.ok) {
+      toast({ kind: 'error', title: labels.inboxTitle, detail: r.detail })
+      return
+    }
+    await load()
+  }
+
+  return (
+    <GlassCard className="mb-5 p-5">
+      <h2 className="text-sm font-semibold text-ink">{labels.inboxTitle}</h2>
+      <p className="mt-1 text-[12px] leading-relaxed text-ink-dim">{labels.inboxLead}</p>
+      {detail ? <p className="mt-2 text-[12px] text-amber">{detail}</p> : null}
+      {items.length === 0 && !detail ? <p className="mt-3 text-[12px] text-ink-faint">{labels.inboxEmpty}</p> : null}
+      <ul className="mt-3 space-y-2">
+        {items.map((item) => (
+          <li key={item.id} className="flex flex-wrap items-center gap-2 text-[13px]">
+            <span className="min-w-0 flex-1 truncate text-ink">
+              {item.title} <span className="text-ink-faint">· {item.source}</span>
+            </span>
+            <Button type="button" variant="ghost" onClick={() => void act(item.id, 'notes')}>
+              {labels.inboxAcceptNotes}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => void act(item.id, 'sessions')}>
+              {labels.inboxAcceptSessions}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => void act(item.id, 'discard')}>
+              {labels.inboxDiscard}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </GlassCard>
   )
 }

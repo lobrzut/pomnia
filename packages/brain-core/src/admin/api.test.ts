@@ -175,6 +175,42 @@ describe('tokens', () => {
     expect(JSON.stringify(list.body)).not.toContain(created)
   })
 
+  it('stores scopes and expiry, lists them, and revoke still works', async () => {
+    const created = await call('POST', '/admin/tokens', {
+      name: 'mini',
+      role: 'agent',
+      scopes: ['mcp:read', 'notes:write', 'vault:sync'],
+      expiresAt: '2027-06-01T00:00:00.000Z',
+    })
+    expect(created.status).toBe(201)
+    const summary = (created.body as { summary: { scopes: string[]; expiresAt: string; implicitScopes: boolean } }).summary
+    expect(summary.scopes).toEqual(['mcp:read', 'notes:write', 'vault:sync'])
+    expect(summary.expiresAt).toBe('2027-06-01T00:00:00.000Z')
+    expect(summary.implicitScopes).toBe(false)
+    const list = await call('GET', '/admin/tokens')
+    const row = (list.body as { tokens: { name: string; scopes: string[]; expiresAt?: string }[] }).tokens.find(
+      (t) => t.name === 'mini',
+    )
+    expect(row?.scopes).toEqual(['mcp:read', 'notes:write', 'vault:sync'])
+    expect(row?.expiresAt).toBe('2027-06-01T00:00:00.000Z')
+    expect((await call('DELETE', '/admin/tokens/mini')).status).toBe(200)
+  })
+
+  it('rejects an unknown scope and a past expiry', async () => {
+    expect((await call('POST', '/admin/tokens', { name: 'x', scopes: ['nope'] })).status).toBe(400)
+    expect((await call('POST', '/admin/tokens', { name: 'y', expiresAt: '2020-01-01T00:00:00.000Z' })).status).toBe(400)
+  })
+
+  it('leaves a legacy token without a scopes field, and lists the role default', async () => {
+    await createToken(tokensFile, { name: 'legacy', role: 'agent' })
+    const stored = (await readTokens(tokensFile))[0]
+    expect(stored.scopes).toBeUndefined()
+    const list = await call('GET', '/admin/tokens')
+    const row = (list.body as { tokens: { name: string; scopes: string[]; implicitScopes: boolean }[] }).tokens[0]
+    expect(row.implicitScopes).toBe(true)
+    expect(row.scopes).toEqual(['mcp:read', 'notes:write', 'inbox:write'])
+  })
+
   it('defaults a new token to agent unless admin is asked for', async () => {
     await call('POST', '/admin/tokens', { name: 'a' })
     await call('POST', '/admin/tokens', { name: 'b', role: 'admin' })

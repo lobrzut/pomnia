@@ -27,6 +27,8 @@ so a remote brain and a desktop brain never fight over one port.
 | `library_status` | Index counts and a sample of files. |
 | `list_skills` / `get_skill` / `list_cli_skills` | The user's skills and the CLI skill catalogue. |
 | `list_prompts` / `get_prompt` | The user's reusable prompts, with arguments filled in. |
+| `inbox_append` | Append-only session summary under `vault/inbox/`. Data, not a skill. Needs `inbox:write`. |
+| `inbox_list` / `inbox_read` | The queue, for a token with `mcp:read`. Accepting is `/admin/inbox`, scope `inbox:review`. |
 
 ## HTTP endpoints
 
@@ -63,7 +65,12 @@ brain-core --add-token laptop
 ```
 
 With `--host 0.0.0.0` Bearer auth is on and every request needs a token; with no
-tokens at all, every request is refused by design. Configuration is by flag or
+tokens at all, every request is refused by design. A token may list `scopes`
+(`mcp:read`, `notes:write`, `vault:sync`, `skills:write`, `prompts:write`,
+`behaviour:write`, `tokens:admin`) and an `expiresAt`. Omit `scopes` and the
+role still decides: admin is all of them, agent is `mcp:read` plus `notes:write`.
+Existing `mcp-tokens.json` rows are left as they are. `GET /healthz` reports
+`features.tokenScopes`. Configuration is by flag or
 `BRAIN_*` environment variable — `--data-dir`, `--vault-root`, `--port`, `--host`,
 `--embed-backend`, `--ollama-url`, `--read-only`, `--tokens-file` and others; see
 `src/config/index.ts`.
