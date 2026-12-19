@@ -59,9 +59,15 @@ export default function MiniPrompts() {
       if ('error' in r) {
         setError({ code: r.error, detail: r.detail })
         setPrompts([])
+        // A failed refresh is not an empty library. Leave the pick alone.
       } else {
         setError(null)
         setPrompts(r.prompts)
+        const store = useStore.getState()
+        for (const p of r.prompts) store.updatePickedPromptArguments(p.name, p.arguments)
+        store.reconcileAgentPick({
+          prompts: r.prompts.map((p) => ({ name: p.name, arguments: p.arguments })),
+        })
       }
     } finally {
       setLoading(false)
@@ -84,6 +90,7 @@ export default function MiniPrompts() {
       return { unchanged: r.unchanged }
     },
     savedTitle: (name, unchanged) => (unchanged ? labels.skillsSavedUnchanged : labels.promptsSaved(name)),
+    // load() reconciles the pick, so the saved signature replaces the stale one.
     onSaved: () => {
       void load()
     },
@@ -96,6 +103,7 @@ export default function MiniPrompts() {
       toast({ kind: 'error', title: labels.skillsRemoteReason(r.error), detail: r.detail })
       return
     }
+    useStore.getState().dropPickedPrompt(name)
     toast({ kind: 'success', title: labels.promptDeleted(name) })
     // Close the editor if it was showing the file that just went away.
     // closeIf also drops a read that is still in flight for this name.

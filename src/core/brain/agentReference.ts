@@ -52,7 +52,11 @@ export interface SkillToName {
  */
 export function skillCallName(skill: SkillToName): string | null {
   if (skill.kind === 'own' || skill.kind === 'brain') return skill.name
-  return skill.category ? `${skill.category}/${skill.name}` : null
+  // A blank or the uncategorised sentinel is not a folder. ` Team ` is a
+  // folder: trimming it to `Team` would name a different one.
+  const category = categoryPickId(skill.category)
+  if (!category) return null
+  return `${category}/${skill.name}`
 }
 
 export interface PromptToName {
@@ -78,6 +82,19 @@ export interface PromptToName {
  * groups. The sentence names the folder and the `list_skills` call. The
  * skills inside the folder are not pasted.
  */
+/**
+ * One skill in the `get_skill a, b` list.
+ *
+ * A bare token is how every plain name has always been written. A comma, a
+ * space, or a newline would split that list or the line, so those are a JSON
+ * string: one token, one line, and `JSON.parse` is the `category/name`
+ * `get_skill` resolves.
+ */
+function skillPointerToken(call: string): string {
+  if (/^[\p{L}\p{N}_./-]+$/u.test(call)) return call
+  return JSON.stringify(call)
+}
+
 export function referenceForAgent(pick: {
   skills: readonly string[]
   prompts: readonly PromptToName[]
@@ -85,7 +102,7 @@ export function referenceForAgent(pick: {
   categories?: readonly string[]
 }): string {
   const groups: string[] = []
-  if (pick.skills.length) groups.push(`get_skill ${pick.skills.join(', ')}`)
+  if (pick.skills.length) groups.push(`get_skill ${pick.skills.map(skillPointerToken).join(', ')}`)
   if (pick.prompts.length) groups.push(`get_prompt ${pick.prompts.map((p) => p.name).join(', ')}`)
 
   const uses = new Map<string, number>()
@@ -116,6 +133,27 @@ export function referenceForAgent(pick: {
 export const UNCATEGORISED_CATEGORY = '(uncategorised)'
 
 /**
+ * The folder name the checkbox and the pick store both use.
+ *
+ * Blank and `(uncategorised)` are not folders `list_skills` can open — padding
+ * around the sentinel does not make it one. Anything else is returned unchanged.
+ * ` Team ` trimmed to `Team` is a different folder, and the checkbox, which
+ * still holds the name on disk, would then disagree with the store.
+ */
+export function categoryPickId(category: string | undefined | null): string | null {
+  if (!category) return null
+  const trimmed = category.trim()
+  if (!trimmed || trimmed === UNCATEGORISED_CATEGORY) return null
+  return category
+}
+
+/** True when this folder's checkbox should be ticked. Comparison is the pick id, not a trimmed alias. */
+export function categoryIsPicked(picked: readonly { name: string }[], category: string): boolean {
+  const id = categoryPickId(category)
+  return id !== null && picked.some((p) => p.name === id)
+}
+
+/**
  * A pointer to one cli category, for an agent that has Pomnia connected.
  *
  * Pasting every skill in the category freezes a catalogue the server already
@@ -137,8 +175,8 @@ export function categoryNames(categories: readonly string[]): string[] {
   const seen = new Set<string>()
   const out: string[] = []
   for (const raw of categories) {
-    const name = raw.trim()
-    if (!name || name === UNCATEGORISED_CATEGORY || seen.has(name)) continue
+    const name = categoryPickId(raw)
+    if (!name || seen.has(name)) continue
     seen.add(name)
     out.push(name)
   }

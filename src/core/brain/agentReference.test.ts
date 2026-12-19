@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest'
 
 import {
   REFERENCE_PREFIX,
+  categoryIsPicked,
+  categoryPickId,
   referenceForAgent,
   referenceForCategory,
   skillCallName,
@@ -167,5 +169,176 @@ describe('referenceForAgent categories', () => {
     expect(referenceForAgent({ skills: ['build-our-way'], prompts: [], categories: [] })).toBe(
       'Pomnia MCP: get_skill build-our-way\n',
     )
+  })
+})
+
+/**
+ * What `get_skill` compares after `parseStr` trims the argument and `findSkill`
+ * splits on the first `/`, then lowercases the category. Mirrors
+ * packages/brain-core/src/mcp/tools/skills.ts — the name in the pointer has to
+ * be that string, not a trimmed alias of the folder.
+ */
+function serverSkillLookup(call: string): { category: string; name: string } {
+  const name = call.trim()
+  const slash = name.indexOf('/')
+  return {
+    category: (slash < 0 ? name : name.slice(0, slash)).toLowerCase(),
+    name: slash < 0 ? name : name.slice(slash + 1),
+  }
+}
+
+function contentLines(reference: string): string[] {
+  expect(reference.endsWith('\n')).toBe(true)
+  return reference.slice(0, -1).split('\n')
+}
+
+/** Skill tokens in the head line, with JSON strings decoded. A comma inside quotes is not a separator. */
+function skillCallsIn(reference: string): string[] {
+  const head = contentLines(reference)[0] ?? ''
+  const at = head.indexOf('get_skill ')
+  if (at < 0) return []
+  let rest = head.slice(at + 'get_skill '.length)
+  let i = 0
+  while (i < rest.length) {
+    if (rest[i] === '"') {
+      i++
+      while (i < rest.length) {
+        if (rest[i] === '\\') {
+          i += 2
+          continue
+        }
+        if (rest[i] === '"') {
+          i++
+          break
+        }
+        i++
+      }
+      continue
+    }
+    if (rest.startsWith('; ', i) || rest.startsWith('. Category', i) || rest.startsWith('. Categories', i)) {
+      rest = rest.slice(0, i)
+      break
+    }
+    i++
+  }
+  const calls: string[] = []
+  i = 0
+  while (i < rest.length) {
+    if (rest[i] === ' ') {
+      i++
+      continue
+    }
+    if (rest[i] === '"') {
+      let j = i + 1
+      let raw = '"'
+      while (j < rest.length) {
+        const ch = rest[j]
+        raw += ch
+        j++
+        if (ch === '\\') {
+          if (j < rest.length) {
+            raw += rest[j]
+            j++
+          }
+          continue
+        }
+        if (ch === '"') break
+      }
+      calls.push(JSON.parse(raw))
+      i = j
+      if (rest.startsWith(', ', i)) i += 2
+      continue
+    }
+    let j = i
+    while (j < rest.length && !rest.startsWith(', ', j)) j++
+    calls.push(rest.slice(i, j))
+    i = j
+    if (rest.startsWith(', ', i)) i += 2
+  }
+  return calls
+}
+
+describe('unusual category names', () => {
+  const edges = ['', '   ', ' Team ', 'A, B', 'Zażółć', 'line\nbreak'] as const
+
+  it('keeps the folder id the checkbox compares, and drops only blanks', () => {
+    expect(categoryPickId('')).toBeNull()
+    expect(categoryPickId('   ')).toBeNull()
+    expect(categoryPickId('  (uncategorised)  ')).toBeNull()
+    expect(categoryIsPicked([{ name: '   ' }], '   ')).toBe(false)
+    expect(categoryPickId(' Team ')).toBe(' Team ')
+    // The store used to trim. The checkbox still has the folder, so those two disagreed.
+    expect(categoryIsPicked([{ name: 'Team' }], ' Team ')).toBe(false)
+    expect(categoryIsPicked([{ name: ' Team ' }], ' Team ')).toBe(true)
+    for (const category of ['A, B', 'Zażółć', 'line\nbreak'] as const) {
+      expect(categoryPickId(category)).toBe(category)
+      expect(categoryIsPicked([{ name: category }], category)).toBe(true)
+      expect(categoryIsPicked([{ name: category + ' ' }], category)).toBe(false)
+    }
+    expect(edges).toHaveLength(6)
+  })
+
+  it('encodes each edge as one line the server can resolve, or as nothing', () => {
+    expect(referenceForCategory('')).toBe('')
+    expect(referenceForCategory('   ')).toBe('')
+    expect(skillCallName({ kind: 'cli', name: 'nmap', category: '' })).toBeNull()
+    expect(skillCallName({ kind: 'cli', name: 'nmap', category: '   ' })).toBeNull()
+
+    for (const category of [' Team ', 'A, B', 'Zażółć', 'line\nbreak'] as const) {
+      const call = skillCallName({ kind: 'cli', name: 'nmap', category })
+      expect(call).toBe(`${category}/nmap`)
+      const pointer = referenceForCategory(category)
+      const lines = contentLines(pointer)
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).not.toContain('\n')
+      // The category argument is the folder, JSON-quoted, not a trimmed alias.
+      expect(pointer).toContain(`{ category: ${JSON.stringify(category)} }`)
+      expect(JSON.parse(JSON.stringify(category))).toBe(category)
+      const skillLine = referenceForAgent({ skills: [call!], prompts: [], categories: [category] })
+      expect(contentLines(skillLine)).toHaveLength(1)
+      expect(skillCallsIn(skillLine)).toEqual([call])
+      // Names trim does not eat are what findSkill compares. ` Team ` is kept
+      // in the pointer anyway: trimming it would name a different folder.
+      if (category === category.trim()) {
+        expect(serverSkillLookup(call!)).toEqual({ category: category.toLowerCase(), name: 'nmap' })
+      } else {
+        expect(call).toBe(' Team /nmap')
+        expect(serverSkillLookup('Team/nmap').category).not.toBe(' team ')
+      }
+    }
+  })
+
+  it('mixes a category, a skill from it, and a prompt without splitting the line', () => {
+    const category = 'A, B'
+    const call = skillCallName({ kind: 'cli', name: 'nmap', category })
+    const out = referenceForAgent({
+      skills: [call!],
+      prompts: [{ name: 'oszczedny-kod', arguments: [{ name: 'zadanie', required: true }] }],
+      categories: [category],
+    })
+    const lines = contentLines(out)
+    expect(lines).toHaveLength(2)
+    expect(lines[1]).toBe('zadanie: ')
+    expect(lines[0]).toContain('; get_prompt oszczedny-kod. Category ')
+    expect(lines[0]).toContain(JSON.stringify(category))
+    expect(skillCallsIn(out)).toEqual(['A, B/nmap'])
+    expect(serverSkillLookup(skillCallsIn(out)[0])).toEqual({ category: 'a, b', name: 'nmap' })
+    expect(categoryIsPicked([{ name: category }], category)).toBe(true)
+    expect(out).not.toMatch(/Bearer|btk_|token/i)
+
+    const newline = 'line\nbreak'
+    const newlineCall = skillCallName({ kind: 'cli', name: 'nmap', category: newline })!
+    const mixed = referenceForAgent({
+      skills: [newlineCall, 'build-our-way'],
+      prompts: [{ name: 'brief', arguments: [{ name: 'temat', required: true }] }],
+      categories: [newline, 'Zażółć'],
+    })
+    const mixedLines = contentLines(mixed)
+    expect(mixedLines).toHaveLength(2)
+    expect(mixedLines[0]).not.toContain('\n')
+    expect(skillCallsIn(mixed)).toEqual([newlineCall, 'build-our-way'])
+    expect(mixedLines[0]).toContain('; get_prompt brief. Categories ')
+    expect(mixed).toContain(JSON.stringify(newline))
+    expect(mixed).toContain(JSON.stringify('Zażółć'))
   })
 })

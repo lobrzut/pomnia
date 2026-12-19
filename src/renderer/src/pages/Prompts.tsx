@@ -100,6 +100,7 @@ export default function Prompts() {
     write: (p, text) => api.promptsWrite(p.name, text),
     name: (p) => p.name,
     // Description and argument list both come from the frontmatter that changed.
+    // reload() reconciles the pick, so a saved signature replaces the stale one.
     onSaved: () => reload(),
   })
 
@@ -110,6 +111,12 @@ export default function Prompts() {
       .then((r) => {
         setPrompts(r.prompts)
         setRoot(r.promptsRoot)
+        const store = useStore.getState()
+        for (const p of r.prompts) store.updatePickedPromptArguments(p.name, p.arguments)
+        // Drops a picked prompt the library no longer has. Skills stay.
+        store.reconcileAgentPick({
+          prompts: r.prompts.map((p) => ({ name: p.name, arguments: p.arguments })),
+        })
       })
       .finally(() => setLoading(false))
   }
@@ -125,6 +132,7 @@ export default function Prompts() {
       toast({ kind: 'error', title: labels.promptsNameBad, detail: r.error })
       return
     }
+    useStore.getState().dropPickedPrompt(name)
     toast({ kind: 'success', title: labels.promptDeleted(name) })
     editor.closeIf((e) => e.name === name)
     reload()
