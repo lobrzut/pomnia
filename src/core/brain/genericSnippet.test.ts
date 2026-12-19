@@ -11,6 +11,13 @@ describe('buildGenericSnippet — one block for any client', () => {
     expect(buildGenericSnippet(`${URL_}/mcp`).endpoint).toBe(`${URL_}/mcp`)
   })
 
+  it('refuses an empty or one-character URL instead of emitting /mcp', () => {
+    expect(() => buildGenericSnippet('')).toThrow(/invalid brain URL/)
+    expect(() => buildGenericSnippet('a')).toThrow(/invalid brain URL/)
+    expect(() => buildGenericSnippet('http://')).toThrow(/invalid brain URL/)
+    expect(() => buildAgentSetupPrompt('a')).toThrow(/invalid brain URL/)
+  })
+
   it('strips the admin panel path somebody pasted from their address bar', () => {
     // /admin/mcp is a real route, gated on an admin role, answering 403. It
     // reached six clients at once and cost an evening.

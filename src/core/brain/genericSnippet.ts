@@ -25,6 +25,8 @@
  * differently, `stdio` only those that cannot speak HTTP at all.
  */
 
+import { committedBrainUrl } from './brainTarget.js'
+
 export type OS = 'win32' | 'darwin' | 'linux'
 
 export interface GenericVariant {
@@ -51,14 +53,16 @@ export interface GenericSnippet {
 export const MCP_SERVER_NAME = 'pomnia'
 const AUTH_ENV = 'AUTH_HEADER'
 
-/** `http://host:7865` → `http://host:7865/mcp`, and never `/admin/mcp`. */
+/**
+ * `http://host:7865` → `http://host:7865/mcp`, and never `/admin/mcp`.
+ *
+ * An empty or one-character draft is refused here. Callers that run during
+ * render have to catch this — producing `Endpoint: /mcp` for a blank field
+ * is a command nobody can use, and it used to be copied anyway.
+ */
 function endpointFrom(brainUrl: string): string {
-  let base = brainUrl.trim().replace(/\/+$/, '')
-  for (;;) {
-    const stripped = base.replace(/\/(admin|mcp|status)$/i, '').replace(/\/+$/, '')
-    if (stripped === base) break
-    base = stripped
-  }
+  const base = committedBrainUrl(brainUrl)
+  if (!base) throw new Error('invalid brain URL')
   return `${base}/mcp`
 }
 

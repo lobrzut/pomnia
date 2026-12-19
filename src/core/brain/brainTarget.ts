@@ -69,3 +69,46 @@ export function brainBaseUrl(brainUrl: string): string {
     base = stripped
   }
 }
+
+/**
+ * A draft the connect command may be built from.
+ *
+ * Empty, scheme-only, and one-character addresses are not a server. They used
+ * to be formatted anyway (`Endpoint: /mcp`, or `a/mcp`) while the field was
+ * still being typed. Returns the shared base, or null when the draft is not
+ * an http(s) URL with a host.
+ */
+export function committedBrainUrl(raw: string): string | null {
+  const base = brainBaseUrl(raw)
+  if (!base) return null
+  let parsed: URL
+  try {
+    parsed = new URL(base)
+  } catch {
+    return null
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+  if (!parsed.hostname) return null
+  return base
+}
+
+/** Endpoints derived from `brainBaseUrl`. Callers must not strip the path themselves. */
+export function brainMcpUrl(brainUrl: string): string {
+  return `${brainBaseUrl(brainUrl)}/mcp`
+}
+
+export function brainHealthUrl(brainUrl: string): string {
+  return `${brainBaseUrl(brainUrl)}/healthz`
+}
+
+export function brainAdminUrl(brainUrl: string): string {
+  return `${brainBaseUrl(brainUrl)}/admin`
+}
+
+export function brainActivityUrl(brainUrl: string): string {
+  return `${brainBaseUrl(brainUrl)}/mcp/activity`
+}
+
+export function brainClientsUrl(brainUrl: string): string {
+  return `${brainBaseUrl(brainUrl)}/mcp/clients`
+}
