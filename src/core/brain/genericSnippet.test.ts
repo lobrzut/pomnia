@@ -53,38 +53,94 @@ describe('buildGenericSnippet — one block for any client', () => {
 })
 
 describe('buildAgentSetupPrompt — the agent wires itself', () => {
-  it('gives the agent the endpoint and the header', () => {
-    const p = buildAgentSetupPrompt(URL_, TOK)
+  const LONG = `btk_${'A'.repeat(43)}`
+
+  it('gives the agent the endpoint and never the token', () => {
+    const p = buildAgentSetupPrompt(URL_, LONG)
     expect(p).toContain(`${URL_}/mcp`)
-    expect(p).toContain(`Bearer ${TOK}`)
+    expect(p).not.toContain(LONG)
+    expect(p).not.toContain(TOK)
+    expect(p).not.toContain(`Bearer ${LONG}`)
+    expect(p).not.toContain(`Bearer ${TOK}`)
+  })
+
+  it('describes both routes and the stop when neither works', () => {
+    const p = buildAgentSetupPrompt(URL_, LONG)
+    expect(p).toMatch(/you are local/i)
+    expect(p).toContain('get_user_profile')
+    expect(p).toContain('streamable HTTP')
+    expect(p).toContain('JSON-RPC')
+    expect(p).toContain('"method":"initialize"')
+    expect(p).toContain('"method":"tools/call"')
+    expect(p).toMatch(/on my computer/)
+    expect(p).toMatch(/unavailable right now/)
+    expect(p).toMatch(/not on the LAN/)
+    expect(p).toContain('ngrok')
+    expect(p).toContain('Cloudflare')
+    expect(p).toMatch(/first line/)
+  })
+
+  it('points at the files that hold the token, on each OS', () => {
+    const p = buildAgentSetupPrompt(URL_, LONG, 'linux')
+    expect(p).toContain('~/.cursor/mcp.json')
+    expect(p).toContain('mcpServers.pomnia.headers.Authorization')
+    expect(p).toContain('%USERPROFILE%\\.cursor\\mcp.json')
+    expect(p).toContain('connectToken')
+    expect(p).toContain('%APPDATA%\\pomnia-mini\\app-settings.json')
+    expect(p).toContain('~/Library/Application Support/pomnia-mini/app-settings.json')
+    expect(p).toContain('~/.config/pomnia-mini/app-settings.json')
+    expect(p).toContain('%APPDATA%\\pomnia\\app-settings.json')
+    expect(p).toContain('~/Library/Application Support/pomnia/app-settings.json')
+    expect(p).toContain('~/.config/pomnia/app-settings.json')
+    expect(p).toContain('$XDG_CONFIG_HOME')
+    expect(p).toContain('servers.pomnia.headers.Authorization')
+    expect(p).toContain('pomnia.connect.token')
+  })
+
+  it('tells a cloud agent that writes need an explicit yes', () => {
+    const p = buildAgentSetupPrompt(URL_, LONG)
+    expect(p).toContain('save_conversation')
+    expect(p).toContain('checkpoint_session')
+    expect(p).toContain('memory')
+    expect(p).toMatch(/explicit yes/)
+    expect(p).toMatch(/Do not write first/)
   })
 
   it('tells it not to disturb other servers', () => {
-    expect(buildAgentSetupPrompt(URL_, TOK)).toMatch(/Leave every other server .* alone/)
+    expect(buildAgentSetupPrompt(URL_, LONG)).toMatch(/Leave every other server .* alone/)
   })
 
   it('demands proof by calling a tool, not by writing a file', () => {
     // 'Connected' in a client UI means a file parsed. Six clients here were
     // green while answering 403 to every request.
-    const p = buildAgentSetupPrompt(URL_, TOK)
+    const p = buildAgentSetupPrompt(URL_, LONG)
     expect(p).toContain('get_user_profile')
     expect(p).toContain('Do not report success because the file was written')
   })
 
   it('explains what each failure code means', () => {
-    const p = buildAgentSetupPrompt(URL_, TOK)
+    const p = buildAgentSetupPrompt(URL_, LONG)
     expect(p).toContain('401')
     expect(p).toContain('403')
   })
 
   it('warns about the Windows quoting only on Windows', () => {
-    expect(buildAgentSetupPrompt(URL_, TOK, 'win32')).toContain('cmd /c npx')
-    expect(buildAgentSetupPrompt(URL_, TOK, 'darwin')).not.toContain('cmd /c npx')
+    expect(buildAgentSetupPrompt(URL_, LONG, 'win32')).toContain('cmd /c npx')
+    expect(buildAgentSetupPrompt(URL_, LONG, 'darwin')).not.toContain('cmd /c npx')
+    expect(buildAgentSetupPrompt(URL_, LONG, 'linux')).not.toContain('cmd /c npx')
+  })
+
+  it('keeps the local JSON shapes free of a bearer value', () => {
+    const p = buildAgentSetupPrompt(URL_, LONG, 'linux')
+    expect(p).not.toMatch(/"Authorization":\s*"Bearer /)
+    expect(p).toContain(`"url": "${URL_}/mcp"`)
+    expect(p).toContain('"Authorization": auth')
   })
 
   it('works without a token, for an unauthenticated local brain', () => {
     const p = buildAgentSetupPrompt('http://127.0.0.1:7862')
-    expect(p).not.toContain('Authorization: Bearer')
+    expect(p).not.toContain(TOK)
     expect(p).toContain('http://127.0.0.1:7862/mcp')
+    expect(p).toContain('get_user_profile')
   })
 })

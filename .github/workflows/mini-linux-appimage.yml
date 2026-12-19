@@ -1,0 +1,64 @@
+name: Mini Linux AppImage
+
+# Pomnia Mini for Linux, as an Actions artifact. This does not create a tag,
+# a GitHub Release, or a release asset. master cannot build it: `build:mini:linux`
+# and electron-builder.mini-linux.yml arrive with the Mini Linux branch, so
+# the job is limited to the branch that contains both.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - cursor/cloud-agent-setup-prompt-de54
+
+jobs:
+  mini-appimage:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Linux pack tools
+        timeout-minutes: 8
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/google-chrome.list \
+                     /etc/apt/sources.list.d/google-chrome*.sources
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            python3 \
+            rpm \
+            fakeroot \
+            dpkg \
+            libfuse2
+
+      - name: Build Mini Linux AppImage
+        run: |
+          npm run build:mini:linux
+          test -f release/mini/PomniaMini-linux-x64.AppImage
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+          USE_HARD_LINKS: 'false'
+
+      - name: SHA-256
+        run: |
+          cd release/mini
+          sha256sum PomniaMini-linux-x64.AppImage | tee PomniaMini-linux-x64.AppImage.sha256
+
+      - name: Upload Actions artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PomniaMini-linux-x64
+          path: |
+            release/mini/PomniaMini-linux-x64.AppImage
+            release/mini/PomniaMini-linux-x64.AppImage.sha256
+          if-no-files-found: error

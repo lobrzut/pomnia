@@ -167,6 +167,11 @@ describe('uiLabels', () => {
     expect(labels.dashboardLead).not.toMatch(/wszystkich/i)
     expect(labels.strategyHybrid).toBe('czaty + config')
     expect(labels.strategySnapshot).toBe('tylko config')
+    expect(labels.agentPromptCopy).toBe('Kopiuj polecenie')
+    expect(labels.agentPromptSecret).toBe(
+      'Token nie jest w tej treści — agent czyta go z pliku.',
+    )
+    expect(labels.agentPromptSecret).not.toMatch(/Zawiera Twój token/)
     expect(labels.sourceMcpReads).toContain('czyta pamięć przez MCP')
     expect(labels.sourceMcpNotConnected).toContain('skonfiguruj w Connect')
     expect(labels.sourceMcpUnreachable).toContain('Nie odpowiada')
@@ -201,6 +206,11 @@ describe('uiLabels', () => {
     expect(labels.activityBanner({ kind: 'distill', done: 1, total: 2 })).toBe(
       'In progress: distillation (1/2)',
     )
+    expect(labels.agentPromptCopy).toBe('Copy the instruction')
+    expect(labels.agentPromptSecret).toBe(
+      'Your token is not in this text — the agent reads it from a file.',
+    )
+    expect(labels.agentPromptSecret).not.toMatch(/contains your token/i)
   })
 
   it('exposes handshake proof-phrase labels in Polish', () => {
