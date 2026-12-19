@@ -361,10 +361,16 @@ export interface PomniaBridge {
   onMiniIngestProgress(
     cb: (ev: { file: string; phase: 'ocr'; done: number; total: number }) => void,
   ): () => void
+  inboxList(): Promise<
+    | { ok: true; value: { items: { id: string; title: string; source: string; created: string }[] } }
+    | { ok: false; reason: string; detail: string }
+  >
+  inboxAccept(id: string, dest: 'notes' | 'sessions'): Promise<{ ok: boolean; reason?: string; detail?: string }>
+  inboxDiscard(id: string): Promise<{ ok: boolean; reason?: string; detail?: string }>
   connectTokenAdopt(
     brainUrl: string,
     token: string,
-  ): Promise<{ role: 'admin' | 'not-admin' | 'unreachable'; detail: string; agentToken: string }>
+  ): Promise<{ role: 'admin' | 'not-admin' | 'scoped' | 'unreachable'; detail: string; agentToken: string }>
   /**
    * Whether the *stored* admin token is still accepted, asked of the server.
    * `hasToken` only says one was saved, which stays true after it is revoked.
@@ -1251,6 +1257,15 @@ Treść z {{argumentem}}.
     },
     async miniIngestClear() {
       return { staged: 0 }
+    },
+    async inboxList() {
+      return { ok: true as const, value: { items: [] } }
+    },
+    async inboxAccept() {
+      return { ok: true }
+    },
+    async inboxDiscard() {
+      return { ok: true }
     },
     async connectTokenStatus() {
       await new Promise((r) => setTimeout(r, 200))

@@ -186,6 +186,9 @@ const bridge = {
     ipcRenderer.invoke('connect:tokenAdopt', brainUrl, token),
   connectMcpTokenCreate: (brainUrl: string, name: string, adminToken?: string) =>
     ipcRenderer.invoke('connect:mcpTokenCreate', brainUrl, name, adminToken),
+  inboxList: () => ipcRenderer.invoke('inbox:list'),
+  inboxAccept: (id: string, dest: 'notes' | 'sessions') => ipcRenderer.invoke('inbox:accept', id, dest),
+  inboxDiscard: (id: string) => ipcRenderer.invoke('inbox:discard', id),
   appSettings: () => ipcRenderer.invoke('app:settings'),
   appVersion: () =>
     ipcRenderer.invoke('app:version') as Promise<{ version: string; identity: string }>,

@@ -43,6 +43,11 @@ export interface AppSettings {
    */
   connectIsAgent?: boolean
   /**
+   * replicaToken is a scoped Mini credential, not a full admin token.
+   * Omitted on older files, which still store the admin paste.
+   */
+  replicaIsScoped?: boolean
+  /**
    * Where to mirror this vault, and whether to do it automatically.
    *
    * Deliberately separate from `brainMcpUrl`. That address answers "which brain
@@ -164,6 +169,7 @@ export async function loadAppSettings(): Promise<AppSettings> {
       brainTarget: parsed.brainTarget,
       connectToken: parsed.connectToken,
       connectIsAgent: parsed.connectIsAgent === true,
+      replicaIsScoped: parsed.replicaIsScoped === true,
       replicaUrl: parsed.replicaUrl,
       replicaToken: parsed.replicaToken,
       uploadRate: parsed.uploadRate,

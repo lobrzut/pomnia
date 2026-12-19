@@ -25,6 +25,7 @@ import { readFile } from 'node:fs/promises'
 import type { IncomingMessage } from 'node:http'
 
 import { clientAddress } from './clientAddress.js'
+import { defaultScopesForRole, effectiveScopes, isExpired, type TokenScope } from './scopes.js'
 
 /**
  * What a token is allowed to do.
@@ -45,7 +46,11 @@ export interface AuthResult {
   /** Token name on success — safe to log. The raw token never is. */
   name?: string
   role?: TokenRole
-  reason?: 'no_header' | 'bad_token' | 'no_tokens_configured' | 'rate_limited' | 'forbidden'
+  /** Effective scopes. Present on success. Loopback is a full admin grant. */
+  scopes?: TokenScope[]
+  /** Set when the token carries an expiry. Null when it does not. */
+  expiresAt?: string | null
+  reason?: 'no_header' | 'bad_token' | 'no_tokens_configured' | 'rate_limited' | 'forbidden' | 'expired'
   retryAfterSec?: number
 }
 
@@ -70,6 +75,10 @@ interface TokenEntry {
   name: string
   token: string
   role: TokenRole
+  scopes: TokenScope[]
+  expiresAt?: string
+  /** Explicit scopes were present and none of them are known. 401, not a grant. */
+  unknownScopes?: boolean
 }
 
 export interface AuthGate {
@@ -136,13 +145,25 @@ export function createAuthGate(opts: AuthGateOptions): AuthGate {
       cached = Array.isArray(parsed)
         ? parsed
             .filter((e): e is TokenEntry => !!e && typeof e === 'object' && typeof (e as TokenEntry).token === 'string')
-            .map((e) => ({
-              name: typeof e.name === 'string' ? e.name : '?',
-              token: e.token,
+            .map((e) => {
               // Anything that is not exactly "admin" is an agent. A typo in the
               // role field must not hand out administrative access.
-              role: (e as { role?: unknown }).role === 'admin' ? 'admin' : 'agent',
-            }))
+              const role = (e as { role?: unknown }).role === 'admin' ? 'admin' : 'agent'
+              const rawScopes = (e as { scopes?: unknown }).scopes
+              // Missing field → role default. Present but not an array → no
+              // grant. Unknown names inside an array are dropped, not granted.
+              const scopes = effectiveScopes(role, rawScopes === undefined ? undefined : rawScopes)
+              const expiresAt = (e as { expiresAt?: unknown }).expiresAt
+              const unknownScopes = Array.isArray(rawScopes) && rawScopes.length > 0 && scopes.length === 0
+              return {
+                name: typeof e.name === 'string' ? e.name : '?',
+                token: e.token,
+                role,
+                scopes,
+                ...(typeof expiresAt === 'string' ? { expiresAt } : {}),
+                ...(unknownScopes ? { unknownScopes: true } : {}),
+              }
+            })
         : []
       cachedDigest = digest
     } catch {
@@ -206,6 +227,7 @@ export function createAuthGate(opts: AuthGateOptions): AuthGate {
       const presented = header.replace(/^bearer\s+/i, '').trim()
       for (const entry of await loadTokens()) {
         if (sameToken(presented, entry.token)) {
+          if (entry.unknownScopes || isExpired(entry.expiresAt, now())) return false
           return need !== 'admin' || entry.role === 'admin'
         }
       }
@@ -215,7 +237,9 @@ export function createAuthGate(opts: AuthGateOptions): AuthGate {
     async check(req: IncomingMessage, need?: TokenRole): Promise<AuthResult> {
       // Loopback is trusted for everything, admin included: the port is not
       // reachable off-box, and this is the mode Pomnia Desktop embeds.
-      if (!required) return { ok: true, name: 'loopback', role: 'admin' }
+      if (!required) {
+        return { ok: true, name: 'loopback', role: 'admin', scopes: defaultScopesForRole('admin'), expiresAt: null }
+      }
 
       const key = clientKey(req)
       const header = req.headers.authorization ?? ''
@@ -228,13 +252,36 @@ export function createAuthGate(opts: AuthGateOptions): AuthGate {
         const presented = header.replace(/^bearer\s+/i, '').trim()
         for (const entry of await loadTokens()) {
           if (!sameToken(presented, entry.token)) continue
+          if (entry.unknownScopes) {
+            // The secret matches a row we cannot interpret. 401, same as a
+            // token that is not in the file, and not a guess — do not count it.
+            return { ok: false, name: entry.name, role: entry.role, reason: 'bad_token' }
+          }
+          if (isExpired(entry.expiresAt, now())) {
+            // A real credential that has lapsed is not a guess. Counting it
+            // would lock the client out of the token it is about to replace.
+            return {
+              ok: false,
+              name: entry.name,
+              role: entry.role,
+              scopes: entry.scopes,
+              expiresAt: entry.expiresAt ?? null,
+              reason: 'expired',
+            }
+          }
           if (need === 'admin' && entry.role !== 'admin') {
             // Not a failed guess, so it does not feed the rate limiter: an
             // agent reaching an admin route is a misconfiguration, and burning
             // the budget for it would take the working agents down with it.
-            return { ok: false, name: entry.name, role: entry.role, reason: 'forbidden' }
+            return { ok: false, name: entry.name, role: entry.role, scopes: entry.scopes, reason: 'forbidden' }
           }
-          return { ok: true, name: entry.name, role: entry.role }
+          return {
+            ok: true,
+            name: entry.name,
+            role: entry.role,
+            scopes: entry.scopes,
+            expiresAt: entry.expiresAt ?? null,
+          }
         }
       }
 

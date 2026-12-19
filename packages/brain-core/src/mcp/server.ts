@@ -96,6 +96,14 @@ import { embedClientFromConfig } from '../rag/embed.js'
 import { openDb } from '../storage/db.js'
 import { defaultVaultConfig, vaultConfigFromRoot, type VaultConfig } from '../storage/vault.js'
 import { createAuthGate, isLoopbackHost } from './auth.js'
+import {
+  mcpToolWriteScope,
+  scopeDeniedBody,
+  scopeDenialHint,
+  scopeForRoute,
+  toolNameFromMcpBody,
+  type TokenScope,
+} from './scopes.js'
 import { clientAddress, requestIsHttps } from './clientAddress.js'
 import { checkLoopbackRequestBoundary } from './requestBoundary.js'
 import { callTool, listTools, type ToolContext } from './tools/index.js'
@@ -372,7 +380,7 @@ function createMcpServer(
       onMcpQuery?.(ev)
     }
     try {
-      const text = await callTool(toolName, toolArgs, ctx)
+      const text = await callTool(toolName, toolArgs, ctx, actor)
       return { content: [{ type: 'text', text }] }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
@@ -384,6 +392,11 @@ function createMcpServer(
   })
 
   return mcp
+}
+
+/** Advertised on /healthz so a client can tell a scoped server from an older one. */
+function withTokenScopes<T extends object>(body: T): T & { features: { tokenScopes: true } } {
+  return { ...body, features: { tokenScopes: true } }
 }
 
 export async function createBrainServer(
@@ -799,7 +812,7 @@ export async function createBrainServer(
             res.statusCode = health.ok ? 200 : 503
             res.setHeader('content-type', 'application/json')
             res.setHeader('cache-control', 'no-store')
-            res.end(JSON.stringify(authed ? health : redactHealth(health)))
+            res.end(JSON.stringify(withTokenScopes(authed ? health : redactHealth(health))))
           })().catch((e: unknown) => {
             // The health check itself failing is a health answer.
             if (!res.headersSent) {
@@ -972,7 +985,7 @@ export async function createBrainServer(
           // /archive/* are gated by the same token: they write to the vault.
           // /admin/* needs more than that — an agent token must not be able to
           // repoint the embedder, mint itself credentials, or take the vault.
-          const auth = await gate.check(req, isAdmin ? 'admin' : undefined)
+          const auth = await gate.check(req)
           if (!auth.ok) {
             res.statusCode =
               auth.reason === 'rate_limited' ? 429 : auth.reason === 'forbidden' ? 403 : 401
@@ -997,7 +1010,11 @@ export async function createBrainServer(
                     }
                   : {
                       error: auth.reason === 'rate_limited' ? 'rate_limited' : 'unauthorized',
-                      hint: 'set Authorization: Bearer <token> header',
+                      ...(auth.reason === 'expired' ? { reason: 'expired' } : {}),
+                      hint:
+                        auth.reason === 'expired'
+                          ? 'this token has expired'
+                          : 'set Authorization: Bearer <token> header',
                     },
               ),
             )
@@ -1008,6 +1025,46 @@ export async function createBrainServer(
             // Best-effort "last seen", so the panel can show which clients are
             // still alive. Never allowed to fail a request.
             void touchToken(config.auth.tokensFile, auth.name).catch(() => {})
+          }
+
+          // Any valid token may ask what it is. Old servers 404 this path,
+          // which is how Mini tells a scoped server from one that only has roles.
+          if (pathOnly === '/mcp/whoami' || pathOnly === '/mcp/whoami/') {
+            res.statusCode = 200
+            res.setHeader('content-type', 'application/json')
+            res.setHeader('cache-control', 'no-store')
+            res.end(
+              JSON.stringify({
+                name: auth.name ?? '?',
+                role: auth.role ?? 'agent',
+                scopes: auth.scopes ?? [],
+                expiresAt: auth.expiresAt ?? null,
+                features: { tokenScopes: true },
+              }),
+            )
+            return
+          }
+
+          const scopeDecision = scopeForRoute({
+            path: pathOnly,
+            method: req.method ?? 'GET',
+            scopes: auth.scopes ?? [],
+            vaultWritable: vaultOwnership?.writable ?? false,
+          })
+          if (!scopeDecision.ok) {
+            const who = vaultOwnership?.owner ? describeOwner(vaultOwnership.owner) : 'this instance'
+            res.statusCode = 403
+            res.setHeader('content-type', 'application/json')
+            res.end(
+              JSON.stringify(
+                scopeDeniedBody(
+                  scopeDecision.scope,
+                  scopeDecision.legacy,
+                  scopeDenialHint(pathOnly, scopeDecision.scope, scopeDecision.legacy, who),
+                ),
+              ),
+            )
+            return
           }
 
           if (isAdmin) {
@@ -1058,7 +1115,7 @@ export async function createBrainServer(
             res.end('mcp not ready')
             return
           }
-          await serveMcp(req, res, auth.name)
+          await serveMcp(req, res, auth.name, auth.scopes ?? [])
         })().catch((err: unknown) => {
           console.error('[pomnia-core] request error:', err)
           if (!res.headersSent) {
@@ -1272,6 +1329,10 @@ export async function createBrainServer(
           // directory the server had at boot.
           skillsRoot: () => ctx?.skillsRoot ?? config.skillsRoot ?? '',
           vaultRoot: () => ctx?.vaultRoot ?? config.vaultRoot ?? '',
+          async indexAccepted(absPath, text) {
+            if (!ctx) return
+            await indexFiles(ctx.db, ctx.embedder, [{ path: absPath, text }])
+          },
           overview: () =>
             collectOverview({
               db: ctx?.db ?? null,
@@ -1417,22 +1478,10 @@ export async function createBrainServer(
         }
         if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' })
 
-        const isWrite =
-          path === '/sync/plan' || path === '/sync/file' || path === '/sync/reindex'
-        // Pull reads the peer's surface so the client can run planSync locally.
-        // Any valid token may read; only writes need admin on an owned vault.
-        if (isWrite && vaultOwnership?.writable && auth.role !== 'admin') {
-          const who = vaultOwnership.owner
-            ? describeOwner(vaultOwnership.owner)
-            : 'this instance'
-          return json(403, {
-            error: 'write_needs_admin',
-            hint:
-              `This instance owns the vault (${who}), so a push here writes the source of truth. ` +
-              'That needs an admin token: `brain-core --add-token <name> --role admin` (install.sh and the container image put `brain-core` on PATH). ' +
-              'An agent token can still push to a read-only replica, and may always pull via /sync/manifest + /sync/fetch.',
-          })
-        }
+        // Who may push is decided before this function runs: vault:sync on a
+        // vault this process owns, any authenticated token on a replica.
+        // The role string is not the check — a Mini token is role agent and
+        // still holds vault:sync.
         try {
           if (path === '/sync/manifest') {
             // Compact path+hash+size list. Bodies are hashed one file at a time
@@ -1537,22 +1586,8 @@ export async function createBrainServer(
           res.setHeader('content-type', 'application/json')
           res.end(JSON.stringify(body))
         }
-        const requireWriteAdmin = (): boolean => {
-          if (vaultOwnership?.writable && auth.role !== 'admin') {
-            const who = vaultOwnership.owner
-              ? describeOwner(vaultOwnership.owner)
-              : 'this instance'
-            json(403, {
-              error: 'write_needs_admin',
-              hint:
-                `This instance owns the vault (${who}), so archive writes need an admin token. ` +
-                '`brain-core --add-token <name> --role admin` (install.sh and the container image put `brain-core` on PATH).',
-            })
-            return false
-          }
-          return true
-        }
-
+        // Archive writes are vault:sync, enforced before this function. A
+        // replica (not the owner) still accepts them from any valid token.
         const readRawBody = async (limit: number): Promise<Buffer> => {
           const chunks: Buffer[] = []
           let total = 0
@@ -1583,7 +1618,6 @@ export async function createBrainServer(
             if (req.method !== 'PUT' && req.method !== 'POST') {
               return json(405, { error: 'method_not_allowed' })
             }
-            if (!requireWriteAdmin()) return
             const content = await readRawBody(MAX_BLOB_BYTES)
             const ctype = String(req.headers['content-type'] ?? '')
             // B2 JSON merge: { manifest, referencedBlobs }. Opaque CVB1 / raw
@@ -1621,7 +1655,6 @@ export async function createBrainServer(
             if (req.method !== 'POST' && req.method !== 'PUT') {
               return json(405, { error: 'method_not_allowed' })
             }
-            if (!requireWriteAdmin()) return
             const hash = path.slice('/archive/blob/'.length)
             if (!BLOB_HASH_RE.test(hash)) {
               return json(400, {
@@ -1656,6 +1689,7 @@ export async function createBrainServer(
         req: IncomingMessage,
         res: ServerResponse,
         actor?: string,
+        scopes: readonly TokenScope[] = [],
       ): Promise<void> {
         const mcp = createMcpServer(ctx!, opts?.onMcpQuery, actor)
         const transport = new StreamableHTTPServerTransport({
@@ -1712,6 +1746,25 @@ export async function createBrainServer(
             } catch {
               parsedBody = undefined
             }
+          }
+          const tool = toolNameFromMcpBody(parsedBody)
+          const writeScope = tool ? mcpToolWriteScope(tool) : null
+          if (writeScope && !scopes.includes(writeScope)) {
+            cleanup()
+            if (!res.headersSent) {
+              res.statusCode = 403
+              res.setHeader('content-type', 'application/json')
+              res.end(
+                JSON.stringify(
+                  scopeDeniedBody(
+                    writeScope,
+                    false,
+                    scopeDenialHint('/mcp', writeScope, false, 'this instance'),
+                  ),
+                ),
+              )
+            }
+            return
           }
           await transport.handleRequest(req, res, parsedBody)
         } catch (err) {

@@ -58,7 +58,7 @@ describe('the panel script', () => {
 
   it('reaches every tab section the nav offers', () => {
     const page = html()
-    for (const tab of ['dash', 'status', 'engine', 'distill', 'clients', 'users', 'behaviour', 'settings', 'vault']) {
+    for (const tab of ['dash', 'status', 'engine', 'distill', 'clients', 'inbox', 'users', 'behaviour', 'settings', 'vault']) {
       expect(page, `no section for the ${tab} tab`).toContain(`id="tab-${tab}"`)
       expect(page, `no nav button for ${tab}`).toContain(`data-tab="${tab}"`)
     }
