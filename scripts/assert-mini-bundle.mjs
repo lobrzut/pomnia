@@ -23,4 +23,4 @@ try {
   console.error(`✗ ${err instanceof Error ? err.message : String(err)}`)
   process.exit(1)
 }
-console.log('✔ bundle is Mini (pomnia-mini userData)')
+console.log('✔ bundle is Mini (compile flavour mini)')

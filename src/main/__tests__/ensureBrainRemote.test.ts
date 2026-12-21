@@ -2,8 +2,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/pomnia-test' } }))
 
-let settings: { brainTarget?: 'embedded' | 'remote'; brainMcpUrl?: string; uiLocale?: 'pl' | 'en' } = {}
+let settings: {
+  brainTarget?: 'embedded' | 'remote'
+  brainMcpUrl?: string
+  uiLocale?: 'pl' | 'en'
+  appMode?: 'mini' | 'full'
+} = {}
 vi.mock('../appSettings.js', () => ({ getAppSettings: () => settings }))
+vi.mock('../appModeRuntime.js', () => ({
+  embeddedBrainAllowed: () => settings.appMode !== 'mini',
+}))
 
 const started = vi.fn()
 vi.mock('../brainCore.js', () => ({
@@ -75,6 +83,15 @@ describe('indexing when the brain is on a server', () => {
   })
 
   /** An unset target is local — the setting arrived after the feature did. */
+  it('never starts brain-core in Mini mode', async () => {
+    settings = { appMode: 'mini', brainTarget: 'embedded' }
+    const { ensureBrainForIndexing } = await load()
+    const r = await ensureBrainForIndexing()
+    expect(r.running).toBe(false)
+    expect(started).not.toHaveBeenCalled()
+    expect(probe).not.toHaveBeenCalled()
+  })
+
   it('treats an absent target as local', async () => {
     settings = {}
     const { ensureBrainForIndexing } = await load()

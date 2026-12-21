@@ -17,6 +17,7 @@ import { useStore, ollamaUrlFromBrainUrl, ollamaUrlLooksLocal } from '../store/u
 import { isMcpClientActive } from '../lib/mcpClientVisibility'
 import { hasOllamaModel as hasModel } from '@core/brain/modelMatch'
 import { isMini } from '../lib/flavour'
+import { ModeSwitch } from '../components/ModeSwitch'
 import { resolveBrainTarget } from '@core/brain/brainTarget'
 import { assessHealthPayload } from '@core/brain/versionSkew'
 import type { ClientId } from '../lib/types'
@@ -477,6 +478,8 @@ export default function Settings() {
         {labels.settingsTitle}
       </h1>
       {!isMini && <p className="mb-6 text-sm text-ink-dim">{labels.settingsLead}</p>}
+
+      <ModeSwitch />
 
       {/*
         Version and updates, first thing on the page.

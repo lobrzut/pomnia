@@ -3,6 +3,7 @@
 import { brainCore } from './brainCore.js'
 import { brainCoreDataDir, brainSkillsDir, brainVaultRoot } from './brainPaths.js'
 import { getAppSettings } from './appSettings.js'
+import { embeddedBrainAllowed } from './appModeRuntime.js'
 import { getHandshakePhrase, isHandshakeEnabled } from './handshake.js'
 import { m } from './mainStrings.js'
 import {
@@ -56,6 +57,14 @@ export async function ensureBrainForIndexing(
    * and pretending otherwise is what got us here.
    */
   const settings = getAppSettings()
+  if (!embeddedBrainAllowed()) {
+    return {
+      running: false,
+      autoStarted: false,
+      ollamaUrl: baseUrl,
+      error: m().brainMiniNoEmbedded,
+    }
+  }
   if ((settings.brainTarget ?? 'embedded') === 'remote') {
     const url = settings.brainMcpUrl?.trim() || 'remote'
     return { running: false, autoStarted: false, ollamaUrl: baseUrl, error: m().indexingIsRemote(url) }

@@ -15,6 +15,9 @@ import {
 
 export type BrainTargetSetting = 'embedded' | 'remote'
 
+/** Runtime Mini vs Full. Unset until migration or the first-launch picker. */
+export type AppModeSetting = 'mini' | 'full'
+
 /** UI color scheme — mint (current), iris (legacy purple), glass (Szkło — CSS frosted panels). */
 export type ColorSchemeSetting = 'mint' | 'iris' | 'glass'
 
@@ -118,6 +121,12 @@ export interface AppSettings {
    * Compared on each vault open / Brain start to detect drift.
    */
   vaultHealthFingerprint?: string
+  /**
+   * Which experience this install runs. `mini` is the LAN client; `full` is
+   * the local vault plus embedded brain-core. Unset on a fresh unified
+   * install until the first-launch picker (or migration) writes it.
+   */
+  appMode?: AppModeSetting
 }
 
 const DEFAULTS: AppSettings = {
@@ -140,6 +149,10 @@ function normalizeColorScheme(v: unknown): ColorSchemeSetting {
 
 function normalizeUiLocale(v: unknown): UiLocaleSetting {
   return v === 'en' || v === 'pl' ? v : DEFAULTS.uiLocale!
+}
+
+function normalizeAppModeSetting(v: unknown): AppModeSetting | undefined {
+  return v === 'mini' || v === 'full' ? v : undefined
 }
 
 /** Trim + min-length guard; empty/too-short falls back. Default-equivalent drops misleading "!". */
@@ -191,6 +204,7 @@ export async function loadAppSettings(): Promise<AppSettings> {
       autoCheckpointEnabled: parsed.autoCheckpointEnabled ?? DEFAULTS.autoCheckpointEnabled,
       lastIndexedVaultRoot: parsed.lastIndexedVaultRoot,
       vaultHealthFingerprint: parsed.vaultHealthFingerprint,
+      appMode: normalizeAppModeSetting(parsed.appMode),
     }
     // Persist display canonicalization (e.g. "OK to Go Go Go!" → "OK to Go Go Go").
     if (
@@ -234,6 +248,9 @@ export async function setAppSettings(patch: Partial<AppSettings>): Promise<AppSe
   }
   if (Object.prototype.hasOwnProperty.call(patch, 'autoCheckpointEnabled')) {
     next.autoCheckpointEnabled = !!patch.autoCheckpointEnabled
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'appMode')) {
+    next.appMode = normalizeAppModeSetting(patch.appMode)
   }
   cached = next
   await fs.mkdir(app.getPath('userData'), { recursive: true })

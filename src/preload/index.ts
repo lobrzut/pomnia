@@ -190,6 +190,13 @@ const bridge = {
   inboxAccept: (id: string, dest: 'notes' | 'sessions') => ipcRenderer.invoke('inbox:accept', id, dest),
   inboxDiscard: (id: string) => ipcRenderer.invoke('inbox:discard', id),
   appSettings: () => ipcRenderer.invoke('app:settings'),
+  appModeState: () =>
+    ipcRenderer.invoke('app:modeState') as Promise<{ mode: 'mini' | 'full' | null; needsPicker: boolean }>,
+  appSetMode: (mode: 'mini' | 'full', relaunch?: boolean) =>
+    ipcRenderer.invoke('app:setMode', mode, relaunch === true) as Promise<{
+      mode: 'mini' | 'full'
+      needsPicker: boolean
+    }>,
   appVersion: () =>
     ipcRenderer.invoke('app:version') as Promise<{ version: string; identity: string }>,
   appSettingsSet: (patch: {
@@ -209,6 +216,7 @@ const bridge = {
     handshakePhrase?: string
     handshakeEnabled?: boolean
     autoCheckpointEnabled?: boolean
+    appMode?: 'mini' | 'full'
   }) => ipcRenderer.invoke('app:settings:set', patch),
   onColorScheme: (cb: (scheme: 'mint' | 'iris' | 'glass') => void) => {
     const l = (_: IpcRendererEvent, scheme: 'mint' | 'iris' | 'glass') => cb(scheme)

@@ -15,6 +15,7 @@ import { brainCore } from './brainCore.js'
 import { isFloatingMonitorVisible, toggleFloatingMonitor } from './floatingMonitor.js'
 import { showProfilePreview } from './profilePreview.js'
 import { healthWatchState } from './healthWatch.js'
+import { isMiniRuntime } from './appModeRuntime.js'
 
 let tray: Tray | null = null
 
@@ -93,8 +94,6 @@ function brainStatusLabel(): string {
  * The floating monitor stays: it reports MCP traffic polled from the remote
  * server, which is the one thing Mini exists to make visible.
  */
-const IS_MINI = import.meta.env?.MAIN_VITE_POMNIA_FLAVOUR === 'mini'
-
 function buildMenu(win: BrowserWindow | null, onQuit: () => void): Menu {
   const embedded = brainCore.status()
   const busyLine = activity.menuLine(isEnLocale())
@@ -118,7 +117,7 @@ function buildMenu(win: BrowserWindow | null, onQuit: () => void): Menu {
     // saying 'unlock the vault to see the profile' — for a vault that does
     // not exist and cannot be unlocked. A menu entry whose only outcome is
     // an instruction you cannot follow.
-    ...(IS_MINI
+    ...(isMiniRuntime()
       ? []
       : [
           {
@@ -140,7 +139,7 @@ function buildMenu(win: BrowserWindow | null, onQuit: () => void): Menu {
     // The embedded brain's state. Mini never starts one, so this line was
     // permanently 'local search: stopped' — a red-looking fact about a
     // component Mini does not have.
-    ...(IS_MINI
+    ...(isMiniRuntime()
       ? []
       : [
           {

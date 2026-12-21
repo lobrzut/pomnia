@@ -1145,6 +1145,18 @@ export interface UiLabels {
   dashboardBrainOffDetail: string
   dashboardBrainStarted: string
   dashboardBrainStartFailed: string
+  modePickerTitle: string
+  modePickerLead: string
+  modePickerFullTitle: string
+  modePickerFullBody: string
+  modePickerMiniTitle: string
+  modePickerMiniBody: string
+  modePickerContinue: string
+  modeSwitchTitle: string
+  modeSwitchLead: string
+  modeSwitchFull: string
+  modeSwitchMini: string
+  modeSwitchHint: string
 }
 
 const PL_LABELS: UiLabels = {
@@ -2270,6 +2282,18 @@ const PL_LABELS: UiLabels = {
     'Destylacja wymaga lokalnej wyszukiwarki. Uruchom Brain, a potem kontynuuj destylację.',
   dashboardBrainStarted: 'Brain uruchomiony — destyluję…',
   dashboardBrainStartFailed: 'Nie udało się uruchomić Brain',
+  modePickerTitle: 'Jak chcesz używać Pomnia?',
+  modePickerLead: 'Jeden instalator, dwa sposoby pracy. Możesz to zmienić później w Ustawieniach.',
+  modePickerFullTitle: 'Pomnia (pełna / lokalna)',
+  modePickerFullBody: 'Lokalny vault i wbudowany serwer na tym komputerze.',
+  modePickerMiniTitle: 'Pomnia Mini (klient)',
+  modePickerMiniBody: 'Cienki klient łączący się z istniejącym serwerem Pomnia w Twojej sieci.',
+  modePickerContinue: 'Kontynuuj',
+  modeSwitchTitle: 'Tryb aplikacji',
+  modeSwitchLead: 'Mini to klient serwera w sieci. Pełna trzyma vault i Brain na tym komputerze.',
+  modeSwitchFull: 'Pełna',
+  modeSwitchMini: 'Mini',
+  modeSwitchHint: 'Zmiana trybu uruchamia aplikację ponownie. Zapisane ustawienia zostają.',
 }
 
 /**
@@ -3145,6 +3169,19 @@ const EN_LABELS: UiLabels = {
   dashboardBrainOffDetail: 'Distill needs local search. Start Brain, then continue distill.',
   dashboardBrainStarted: 'Brain started — distilling…',
   dashboardBrainStartFailed: 'Could not start Brain',
+  modePickerTitle: 'How do you want to use Pomnia?',
+  modePickerLead: 'One installer, two ways to work. You can change this later in Settings.',
+  modePickerFullTitle: 'Pomnia (Full / Local)',
+  modePickerFullBody: 'Local vault and built-in server on this computer.',
+  modePickerMiniTitle: 'Pomnia Mini (Client)',
+  modePickerMiniBody: 'Thin client connecting to an existing Pomnia server on your LAN.',
+  modePickerContinue: 'Continue',
+  modeSwitchTitle: 'App mode',
+  modeSwitchLead: 'Mini is a client for a server on your LAN. Full keeps the vault and Brain on this computer.',
+  modeSwitchFull: 'Full',
+  modeSwitchMini: 'Mini',
+  modeSwitchHint: 'Switching mode restarts the app. Saved settings stay.',
+
   brainStateTitle: 'Brain status',
   brainDoctorRun: 'Check health',
   brainDoctorRunning: 'Checking…',

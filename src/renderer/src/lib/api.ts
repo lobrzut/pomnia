@@ -401,7 +401,10 @@ export interface PomniaBridge {
     handshakePhrase?: string
     handshakeEnabled?: boolean
     autoCheckpointEnabled?: boolean
+    appMode?: 'mini' | 'full'
   }>
+  appModeState(): Promise<{ mode: 'mini' | 'full' | null; needsPicker: boolean }>
+  appSetMode(mode: 'mini' | 'full', relaunch?: boolean): Promise<{ mode: 'mini' | 'full'; needsPicker: boolean }>
   appSettingsSet(patch: {
     minimizeToTray?: boolean
     closeToTray?: boolean
@@ -419,6 +422,7 @@ export interface PomniaBridge {
     handshakePhrase?: string
     handshakeEnabled?: boolean
     autoCheckpointEnabled?: boolean
+    appMode?: 'mini' | 'full'
   }): Promise<{
     minimizeToTray: boolean
     closeToTray: boolean
@@ -436,6 +440,7 @@ export interface PomniaBridge {
     handshakePhrase?: string
     handshakeEnabled?: boolean
     autoCheckpointEnabled?: boolean
+    appMode?: 'mini' | 'full'
   }>
   onColorScheme(cb: (scheme: 'mint' | 'iris' | 'glass') => void): () => void
   onUiLocale(cb: (locale: 'pl' | 'en') => void): () => void
@@ -468,6 +473,7 @@ let mockPullCancelled = false
 let mockHandshakePhrase = DEFAULT_HANDSHAKE_PHRASE
 let mockHandshakeEnabled = true
 let mockAutoCheckpointEnabled = true
+let mockAppMode: 'mini' | 'full' = 'full'
 const mockEmbedded: EmbeddedBrainStatus = {
   running: false,
   starting: false,
@@ -1296,7 +1302,15 @@ Treść z {{argumentem}}.
         handshakePhrase: mockHandshakePhrase,
         handshakeEnabled: mockHandshakeEnabled,
         autoCheckpointEnabled: mockAutoCheckpointEnabled,
+        appMode: mockAppMode,
       }
+    },
+    async appModeState() {
+      return { mode: mockAppMode, needsPicker: false }
+    },
+    async appSetMode(mode) {
+      mockAppMode = mode
+      return { mode, needsPicker: false }
     },
     async appSettingsSet(patch) {
       if (typeof patch.handshakePhrase === 'string' && patch.handshakePhrase.trim()) {

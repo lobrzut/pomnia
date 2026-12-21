@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Pomnia
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { AnimatePresence, motion } from 'framer-motion'
 import Aurora from './components/Aurora'
@@ -25,39 +25,42 @@ import Onboarding from './pages/Onboarding'
 import HowItWorks from './pages/HowItWorks'
 import FloatingMonitor from './pages/FloatingMonitor'
 import ProfilePreview from './pages/ProfilePreview'
-import { FLAVOUR, allowedRoutes, isMini, MINI_ROUTES, resolveShellRoute } from './lib/flavour'
+import { FLAVOUR, allowedRoutes, applyRuntimeFlavour, COMPILE_FLAVOUR, isMini, MINI_ROUTES, resolveShellRoute } from './lib/flavour'
 import MiniIngest from './pages/MiniIngest'
 import MiniSkills from './pages/MiniSkills'
 import MiniPrompts from './pages/MiniPrompts'
 import Prompts from './pages/Prompts'
+import ModePicker from './pages/ModePicker'
 
-const ALL_PAGES = {
-  dashboard: Dashboard,
-  browse: Browse,
-  // Mini gets its own: the full Import talks about a vault, a local index and
-  // a distiller running here, and none of those exist in Mini.
-  import: isMini ? MiniIngest : ImportPage,
-  brain: Brain,
-  connect: Connect,
-  settings: Settings,
-  guide: HowItWorks,
-  // Mini gets its own: the full Skills page reads the vault, and Mini reaches
-  // the same files on the server instead.
-  skills: isMini ? MiniSkills : Skills,
-  // Same split as skills: the full app lists the prompts in the vault it
-  // holds, Mini reaches the same files on the server.
-  prompts: isMini ? MiniPrompts : Prompts,
-} as const
+function pagesForCurrentMode() {
+  const allPages = {
+    dashboard: Dashboard,
+    browse: Browse,
+    // Mini gets its own: the full Import talks about a vault, a local index and
+    // a distiller running here, and none of those exist in Mini.
+    import: isMini ? MiniIngest : ImportPage,
+    brain: Brain,
+    connect: Connect,
+    settings: Settings,
+    guide: HowItWorks,
+    // Mini gets its own: the full Skills page reads the vault, and Mini reaches
+    // the same files on the server instead.
+    skills: isMini ? MiniSkills : Skills,
+    // Same split as skills: the full app lists the prompts in the vault it
+    // holds, Mini reaches the same files on the server.
+    prompts: isMini ? MiniPrompts : Prompts,
+  } as const
 
-/**
- * Mini ships MINI_ROUTES. Anything else is reachable only through a stale
- * route left in storage, so it is removed from the registry rather than just
- * hidden from the sidebar — a page that cannot be navigated to but still
- * renders is a page that will be found by accident.
- */
-const PAGES: Partial<Record<Route, (typeof ALL_PAGES)[keyof typeof ALL_PAGES]>> = Object.fromEntries(
-  allowedRoutes(FLAVOUR).map((r) => [r, ALL_PAGES[r]]),
-)
+  /**
+   * Mini ships MINI_ROUTES. Anything else is reachable only through a stale
+   * route left in storage, so it is removed from the registry rather than just
+   * hidden from the sidebar — a page that cannot be navigated to but still
+   * renders is a page that will be found by accident.
+   */
+  return Object.fromEntries(allowedRoutes(FLAVOUR).map((r) => [r, allPages[r]])) as Partial<
+    Record<Route, (typeof allPages)[keyof typeof allPages]>
+  >
+}
 
 function isFloatingMonitorRoute(): boolean {
   const hash = window.location.hash.replace(/^#/, '')
@@ -125,6 +128,27 @@ export default function App() {
   }
 
   const { route, setRoute, scan, refreshVault, vault, toast, onboarded, loadAppSettings, initGlobalActivity, uiLocale } = useStore()
+  const [modeReady, setModeReady] = useState(false)
+  const [needsPicker, setNeedsPicker] = useState(false)
+  const [, setModeTick] = useState(0)
+
+  useEffect(() => {
+    void api
+      .appModeState()
+      .then((state) => {
+        if (state.needsPicker || !state.mode) {
+          setNeedsPicker(true)
+        } else {
+          applyRuntimeFlavour(state.mode)
+        }
+        setModeReady(true)
+        setModeTick((n) => n + 1)
+      })
+      .catch(() => {
+        applyRuntimeFlavour(COMPILE_FLAVOUR)
+        setModeReady(true)
+      })
+  }, [])
 
   useEffect(() => {
     void scan()
@@ -178,9 +202,28 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  if (!modeReady) {
+    return <div className="h-full bg-[#060a08]" data-testid="mode-boot" />
+  }
+
+  if (needsPicker) {
+    return (
+      <ModePicker
+        onChoose={async (mode) => {
+          await api.appSetMode(mode, false)
+          applyRuntimeFlavour(mode)
+          setNeedsPicker(false)
+          setModeTick((n) => n + 1)
+          if (mode === 'mini') setRoute('connect')
+        }}
+      />
+    )
+  }
+
   // A build that drops pages can inherit a route pointing at one of them.
+  const pages = pagesForCurrentMode()
   const shellRoute = resolveShellRoute(FLAVOUR, route)
-  const Page = PAGES[shellRoute] ?? PAGES[MINI_ROUTES[0]]!
+  const Page = pages[shellRoute] ?? pages[MINI_ROUTES[0]]!
 
   return (
     <div

@@ -33,8 +33,8 @@ describe('main-process flavour', () => {
     // Window size and userData are which binary this is. `brainTarget` is a
     // setting index.ts applies later, including the places Mini forces remote.
     expect(flavourCode).not.toMatch(/brainTarget/)
-    expect(indexCode).toMatch(/IS_MINI \? 'remote'/)
-    expect(indexCode).toMatch(/IS_MINI \|\| next\.brainTarget === 'remote'/)
+    expect(indexCode).toMatch(/isMiniRuntime\(\) \? 'remote'/)
+    expect(indexCode).toMatch(/isMiniRuntime\(\) \|\| next\.brainTarget === 'remote'/)
   })
 
   it('names the app and its user-data directory per flavour', () => {
@@ -67,7 +67,7 @@ describe('main-process flavour', () => {
 
   it('index.ts uses that one constant and does not re-read the env var', () => {
     expect(indexCode).not.toContain('MAIN_VITE_POMNIA_FLAVOUR')
-    expect(indexCode).toContain('windowFrameFor(MAIN_FLAVOUR)')
+    expect(indexCode).toContain("windowFrameFor(isMiniRuntime() ? 'mini' : 'full')")
     expect(indexCode).toContain('processIdentity(MAIN_FLAVOUR)')
     expect(indexCode).toContain('identity.retargetUserData')
     expect(indexCode).toContain("app.setName(identity.appName)")
