@@ -403,14 +403,20 @@ function InboxQueue() {
   const toast = useStore((s) => s.toast)
   const [items, setItems] = useState<{ id: string; title: string; source: string }[]>([])
   const [detail, setDetail] = useState('')
+  const [unsupported, setUnsupported] = useState(false)
 
   const load = useCallback(async () => {
     const r = await api.inboxList()
     if (!r.ok) {
-      setDetail(r.detail)
+      // An older brain-core has no inbox route. That is a version gap, not a
+      // failed request, so the card stays quiet instead of showing `/admin/inbox → 404`.
+      const oldServer = r.reason === 'server-too-old'
+      setUnsupported(oldServer)
+      setDetail(oldServer ? '' : r.detail)
       setItems([])
       return
     }
+    setUnsupported(false)
     setDetail('')
     setItems(r.value.items)
   }, [])
@@ -432,8 +438,14 @@ function InboxQueue() {
     <GlassCard className="mb-5 p-5">
       <h2 className="text-sm font-semibold text-ink">{labels.inboxTitle}</h2>
       <p className="mt-1 text-[12px] leading-relaxed text-ink-dim">{labels.inboxLead}</p>
-      {detail ? <p className="mt-2 text-[12px] text-amber">{detail}</p> : null}
-      {items.length === 0 && !detail ? <p className="mt-3 text-[12px] text-ink-faint">{labels.inboxEmpty}</p> : null}
+      {unsupported ? (
+        <p className="mt-2 text-[12px] text-ink-faint">{labels.inboxNeedsNewerServer}</p>
+      ) : detail ? (
+        <p className="mt-2 text-[12px] text-amber">{detail}</p>
+      ) : null}
+      {items.length === 0 && !detail && !unsupported ? (
+        <p className="mt-3 text-[12px] text-ink-faint">{labels.inboxEmpty}</p>
+      ) : null}
       <ul className="mt-3 space-y-2">
         {items.map((item) => (
           <li key={item.id} className="flex flex-wrap items-center gap-2 text-[13px]">
