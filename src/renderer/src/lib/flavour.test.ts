@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import { readFileSync } from 'node:fs'
 
@@ -10,6 +10,7 @@ import {
   isMini,
   MINI_ROUTES,
   resolveShellRoute,
+  applyRuntimeFlavour,
 } from './flavour.js'
 
 /**
@@ -19,10 +20,25 @@ import {
  * for it.
  */
 describe('build flavour', () => {
+  afterEach(() => {
+    applyRuntimeFlavour('full')
+  })
+
   it('defaults to the full app', () => {
     // No env var, no surprises: an ordinary build is the app it has always been.
     expect(FLAVOUR).toBe('full')
     expect(isMini).toBe(false)
+  })
+
+  it('lets runtime appMode override the compile-time default', async () => {
+    const { applyRuntimeFlavour } = await import('./flavour.js')
+    applyRuntimeFlavour('mini')
+    const again = await import('./flavour.js')
+    expect(again.FLAVOUR).toBe('mini')
+    expect(again.isMini).toBe(true)
+    applyRuntimeFlavour('full')
+    expect(again.FLAVOUR).toBe('full')
+    expect(again.isMini).toBe(false)
   })
 
   it('ships exactly the five screens Mini is for', () => {
@@ -71,5 +87,6 @@ describe('build flavour', () => {
     const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8')
     expect(app).toContain('allowedRoutes(FLAVOUR)')
     expect(app).toContain('resolveShellRoute(FLAVOUR, route)')
+    expect(app).toContain('applyRuntimeFlavour')
   })
 })

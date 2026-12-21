@@ -3,10 +3,13 @@
 /**
  * Compile-time build flavour for the main process.
  *
- * Which binary this is. It is not the Brain target: a full Desktop can point
- * at a remote brain, and Mini is remote only because the call sites that talk
- * to a brain say so. Those decisions stay in index.ts. This module only names
- * the build, the window it opens, and the user-data directory it owns.
+ * The unified installer is always `full` here: one binary, one userData
+ * directory, both modes. `MAIN_VITE_POMNIA_FLAVOUR=mini` remains a default
+ * for legacy Mini packs so those scripts and CI keep working.
+ *
+ * Runtime Mini vs Full lives in `appMode` (`appModeRuntime.ts`). Window size
+ * follows that runtime mode. User-data identity stays with the compile
+ * flavour so a leftover Mini pack cannot write into a Desktop tree.
  *
  * Read once. Re-reading `MAIN_VITE_POMNIA_FLAVOUR` at each call site is how a
  * window and a data directory drift apart.

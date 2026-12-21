@@ -88,7 +88,16 @@ import {
   writeRemoteSkill,
 } from './remoteSkills.js'
 
-import { IS_MINI, MAIN_FLAVOUR, processIdentity, windowFrameFor } from './flavour.js'
+import { MAIN_FLAVOUR, processIdentity, windowFrameFor } from './flavour.js'
+import {
+  applyAppMode,
+  currentAppMode,
+  embeddedBrainAllowed,
+  isMiniRuntime,
+  migrateAppModeIfNeeded,
+  migrateMiniUserDataIfNeeded,
+} from './appModeRuntime.js'
+import { normalizeAppMode, type AppMode } from './appMode.js'
 
 import { brainBaseUrl, brainClientsUrl, brainMcpUrl } from '@core/brain/brainTarget.js'
 import { probeTokenRole } from '@core/brain/tokenRole.js'
@@ -433,6 +442,7 @@ async function flushPendingLibraryDocs(ollamaUrl?: string): Promise<PendingIndex
 }
 
 async function maybeAutoStartEmbeddedBrain(ollamaUrl?: string): Promise<void> {
+  if (!embeddedBrainAllowed()) return
   const url = resolveOllamaUrl(ollamaUrl)
   if (brainCore.status().running) {
     await flushPendingLibraryDocs(url)
@@ -712,9 +722,9 @@ function resolveWindowIcon(): string | undefined {
 }
 
 function createWindow(): void {
-  // Size follows the compile-time flavour, not the Brain target. A full
-  // Desktop pointed at a remote brain stays the wide window.
-  const frame = windowFrameFor(MAIN_FLAVOUR)
+  // Size follows runtime appMode. A full Desktop pointed at a remote brain
+  // stays the wide window; Mini stays the compact client frame.
+  const frame = windowFrameFor(isMiniRuntime() ? 'mini' : 'full')
   win = new BrowserWindow({
     width: frame.width,
     height: frame.height,
@@ -1833,6 +1843,7 @@ description:
     return pingBrain(base)
   })
   trustedHandle('brainCore:start', async (_e, ollamaUrl?: string) => {
+    if (!embeddedBrainAllowed()) throw new Error(m().brainMiniNoEmbedded)
     const { configured, transport } = await resolveOllamaTransport(ollamaUrl)
     activity.update({ kind: 'brain-start', phase: 'start', detail: m().checkingOllama })
     const probe = await probeOllama(configured)
@@ -1934,6 +1945,31 @@ description:
     })
   })
   trustedHandle('app:settings', () => getAppSettings())
+  trustedHandle('app:modeState', () => ({
+    mode: currentAppMode(),
+    needsPicker: currentAppMode() === null,
+  }))
+  trustedHandle('app:setMode', async (_e, mode: unknown, relaunch = false) => {
+    const next = normalizeAppMode(mode)
+    if (!next) throw new Error('invalid appMode')
+    const prev = currentAppMode()
+    await applyAppMode(next)
+    if (next === 'mini' && (brainCore.status().running || brainCore.status().starting)) {
+      await brainCore.stop()
+      await setAppSettings({ embeddedBrainAutoStart: false })
+    }
+    if (win && !win.isDestroyed()) {
+      const frame = windowFrameFor(next)
+      win.setMinimumSize(frame.minWidth, frame.minHeight)
+      win.setSize(frame.width, frame.height)
+    }
+    refreshTrayMenu(win, requestQuit)
+    if (relaunch && prev && prev !== next) {
+      app.relaunch()
+      app.exit(0)
+    }
+    return { mode: next, needsPicker: false }
+  })
   trustedHandle('app:version', () => ({
     version: app.getVersion(),
     identity: formatBuildIdentity(),
@@ -1965,6 +2001,7 @@ description:
         handshakePhrase?: string
         handshakeEnabled?: boolean
         autoCheckpointEnabled?: boolean
+        appMode?: AppMode
       },
     ) => {
       const next = await setAppSettings(patch)
@@ -2013,7 +2050,7 @@ description:
       // stored value here is the same defect that froze the address field:
       // Mini inherits 'embedded', so every Brain-mode toggle it offered was
       // saved locally and never reached the server that acts on it.
-      if (touchedBehaviour && (IS_MINI || next.brainTarget === 'remote')) {
+      if (touchedBehaviour && (isMiniRuntime() || next.brainTarget === 'remote')) {
         void pushRemoteBehaviour({
           brainUrl: next.brainMcpUrl,
           adminToken: tokenFor('admin'),
@@ -2287,7 +2324,7 @@ description:
     // nothing answers that port under Mini — but on a machine also running the
     // full Desktop something does, and then every agent would be quietly
     // repointed at Desktop's private brain instead of the server.
-    const resolvedTarget = IS_MINI ? 'remote' : (target ?? saved.brainTarget ?? 'embedded')
+    const resolvedTarget = isMiniRuntime() ? 'remote' : (target ?? saved.brainTarget ?? 'embedded')
     const url =
       brainUrl?.trim() ||
       (resolvedTarget === 'embedded'
@@ -2875,11 +2912,13 @@ app.whenReady().then(async () => {
   // on its way out — the exact work the lock exists to prevent.
   if (!gotSingleInstanceLock) return
   await migrateLegacyAppData()
+  await migrateMiniUserDataIfNeeded()
   initFileLog(join(app.getPath('userData'), 'logs'))
   log.info('Pomnia starting', app.getVersion())
   await fs.mkdir(brainDir(), { recursive: true })
   await migrateBrainIndexFile(brainDir())
   await loadAppSettings()
+  await migrateAppModeIfNeeded()
   try {
     await resolveOllamaTransport()
   } catch (e) {

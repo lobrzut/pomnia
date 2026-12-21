@@ -129,7 +129,7 @@ try {
 } catch (err) {
   die(err instanceof Error ? err.message : String(err))
 }
-console.log('✔ bundle is Mini (pomnia-mini userData)')
+console.log('✔ bundle is Mini (compile flavour mini)')
 
 run('npm run pack:mini:zip')
 

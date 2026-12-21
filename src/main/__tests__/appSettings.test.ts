@@ -132,4 +132,15 @@ describe('appSettings tray logic', () => {
     expect(s.brainTarget).toBe('remote')
     expect(s.connectToken).toBe('btk_test')
   })
+
+  it('persists appMode and ignores unknown values', async () => {
+    const mod = await import('../appSettings.js')
+    expect(mod.getAppSettings().appMode).toBeUndefined()
+    await mod.setAppSettings({ appMode: 'mini' })
+    expect(mod.getAppSettings().appMode).toBe('mini')
+    await mod.setAppSettings({ appMode: 'full' })
+    expect(mod.getAppSettings().appMode).toBe('full')
+    await mod.setAppSettings({ appMode: 'nope' as 'mini' })
+    expect(mod.getAppSettings().appMode).toBeUndefined()
+  })
 })

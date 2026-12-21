@@ -31,13 +31,25 @@
 export type Flavour = 'full' | 'mini'
 
 /**
- * Read once. A build is one flavour for its whole life, and re-reading it per
- * render invites a UI that is half one thing and half the other.
+ * Compile-time default. Unified builds are `full`; a legacy `--mode mini`
+ * pack still boots as Mini until settings say otherwise.
  */
-export const FLAVOUR: Flavour =
+export const COMPILE_FLAVOUR: Flavour =
   (import.meta.env?.VITE_POMNIA_FLAVOUR as Flavour | undefined) === 'mini' ? 'mini' : 'full'
 
-export const isMini = FLAVOUR === 'mini'
+/**
+ * Live bindings. Screens read `isMini` / `FLAVOUR` at render time, so a mode
+ * switch after settings load (or from the first-launch picker) updates chrome
+ * without a second copy of Connect.
+ */
+export let FLAVOUR: Flavour = COMPILE_FLAVOUR
+
+export let isMini = FLAVOUR === 'mini'
+
+export function applyRuntimeFlavour(mode: Flavour): void {
+  FLAVOUR = mode
+  isMini = mode === 'mini'
+}
 
 /**
  * Routes Mini ships.

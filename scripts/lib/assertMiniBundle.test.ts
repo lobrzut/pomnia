@@ -18,19 +18,21 @@ function bundle(files: Record<string, string>): string {
 }
 
 describe('assertMiniBundle', () => {
-  it('stops packaging when the bundle is the full app', () => {
-    // Full flavour constant-folds userData to `pomnia`. A source map that
-    // still mentions pomnia-mini must not let the pack continue.
+  it('stops packaging when the bundle is the unified app', () => {
+    // Unified main still mentions pomnia-mini for migration. That must not
+    // let a Mini pack continue.
     const root = bundle({
-      'out/main/index.js': "const userData = join(appData, 'pomnia')\n",
+      'out/main/index.js':
+        'const MAIN_FLAVOUR = mainFlavourFrom(__vite_import_meta_env__?.MAIN_VITE_POMNIA_FLAVOUR)\n' +
+        "const src = join(appData, 'pomnia-mini')\n",
       'out/main/index.js.map': "const foldedAway = 'pomnia-mini'\n",
     })
     expect(() => assertMiniBundle(root)).toThrow(/Refusing to pack/)
   })
 
-  it('passes a Mini bundle that sets the pomnia-mini userData path', () => {
+  it('passes a Mini bundle that folded the Mini compile flavour', () => {
     const root = bundle({
-      'out/main/index.js': "const shared = 'pomnia'\n",
+      'out/main/index.js': 'function mainFlavourFrom(raw) {\n  return "mini";\n}\n',
       'out/main/chunks/mini.js': "app.setPath('userData', join(appData, 'pomnia-mini'))\n",
     })
     expect(() => assertMiniBundle(root)).not.toThrow()

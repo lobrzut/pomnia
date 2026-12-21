@@ -1,5 +1,7 @@
-# Desktop packager. This is the file electron-builder loads when `--config` is
-# omitted, so Windows, macOS, and Linux desktop packs keep embedding Brain.
+# Unified desktop packager. This is the file electron-builder loads when
+# `--config` is omitted, so Windows NSIS, macOS DMG, and Linux AppImage + deb
+# ship one app that can run as Full or Mini. Brain stays embedded; Mini mode
+# simply never starts it.
 #
 # Mini must extend electron-builder.base.yml, not this file. `extraResources`
 # is concatenated across `extends`; inheriting this file packs

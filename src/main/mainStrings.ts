@@ -58,6 +58,8 @@ export interface MainStrings {
   updateCheckHttp: (status: number) => string
   /** Refusal when indexing is asked for while the brain lives on a server. */
   indexingIsRemote: (url: string) => string
+  /** Mini never starts the embedded daemon. */
+  brainMiniNoEmbedded: string
 
   // ── replication ──────────────────────────────────────────────────────────
   replicaUrlScheme: string
@@ -173,6 +175,8 @@ const PL: MainStrings = {
     'zapisałoby do bazy, której żaden agent nie czyta. Wyślij notatki przez ' +
     'Podłącz → wyślij zmiany, a serwer je zaindeksuje. Dokumenty (PDF/EPUB) ' +
     'importujesz na razie tylko w trybie lokalnym.',
+  brainMiniNoEmbedded:
+    'Pomnia Mini nie uruchamia lokalnej wyszukiwarki. Przełącz tryb na Pełny w Ustawieniach, jeśli chcesz vault i Brain na tym komputerze.',
 
   replicaUrlScheme: 'Adres repliki musi zaczynać się od http:// lub https://',
   replicaNoTarget: 'Podaj adres serwera (zakładka Podłącz).',
@@ -292,6 +296,8 @@ const EN: MainStrings = {
     'locally would write to a database no agent reads. Send notes with ' +
     'Connect → push changes and the server will index them. Documents ' +
     '(PDF/EPUB) can only be imported in local mode for now.',
+  brainMiniNoEmbedded:
+    'Pomnia Mini does not start the local search engine. Switch to Full in Settings if you want a vault and Brain on this computer.',
 
   replicaUrlScheme: 'The replica address must start with http:// or https://',
   replicaNoTarget: 'Set the server address first (Connect tab).',
