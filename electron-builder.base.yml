@@ -22,11 +22,14 @@ copyright: Copyright © 2026 Pomnia
 directories:
   output: release
   buildResources: resources
-# Publishing target for the release assets. `--publish never` stays the default
-# for local packs; this only tells electron-builder where a release lives so it
-# emits latest.yml alongside the installer. That file carries the artifact's
-# sha512 and is what makes the download verifiable — it was generated locally
-# and never uploaded, so the checksum reached nobody.
+# Publishing target for the release assets. `--publish never` is required on
+# every pack (build:win, pack:mac, build:linux): without it a tag checkout
+# makes electron-builder upload on its own, and CI leaves GH_TOKEN empty so
+# that path cannot rewrite release notes. This block only tells
+# electron-builder where a release lives so it emits latest.yml alongside the
+# installer. That file carries the artifact's sha512 and is what makes the
+# download verifiable — it was generated locally and never uploaded, so the
+# checksum reached nobody.
 publish:
   provider: github
   owner: lobrzut
