@@ -157,4 +157,20 @@ describe('release scripts', () => {
       expect(code, `${name}`).not.toMatch(/push\b.*\s-f\b/)
     }
   })
+
+  it('creates tag releases as drafts and never auto-promotes them', () => {
+    const workflows = [
+      '.github/workflows/release-linux.yml',
+      '.github/workflows/release-mac.yml',
+      '.github/workflows/release-win.yml',
+    ]
+    for (const rel of workflows) {
+      const yml = readFileSync(join(root, rel), 'utf8')
+      expect(yml, `${rel} must create a draft`).toMatch(/--draft/)
+      expect(yml, `${rel} must not run promote-release from CI`).not.toMatch(
+        /scripts\/promote-release\.mjs/,
+      )
+      expect(yml, `${rel} must not publish over latest`).not.toMatch(/--draft=false/)
+    }
+  })
 })
