@@ -30,8 +30,9 @@ here will.
    that was produced is uploaded with the manifest.
 5. When every required asset is on the tag, `npm run promote:release -- --tag vX.Y.Z`
    rewrites the notes from those sidecars through a UTF-8 file (`--notes-file`)
-   and undrafts. The workflows also try this when they finish; an incomplete
-   tag stays a draft. Do not pass the notes on the `gh` command line — on
+   and undrafts. Tag workflows create and fill the draft; they do not undraft.
+   An incomplete tag stays a draft, and a complete tag stays a draft until
+   promote is run by hand. Do not pass the notes on the `gh` command line — on
    Windows that double-encoded punctuation (v0.1.91's "ÔÇö").
 
 `npm run check:release -- --tag vX.Y.Z` is the list of what is still missing.

@@ -92,9 +92,11 @@ jobs:
               --draft
           fi
 
-      - name: Promote if every platform is present
+      # Completeness is informational. Undrafting is a manual promote-release
+      # so a finished tag cannot replace the current latest by itself.
+      - name: Report whether every platform is present
         if: startsWith(github.ref, 'refs/tags/')
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npx tsx scripts/promote-release.mjs --tag "${{ github.ref_name }}"
+        run: npx tsx scripts/check-release-complete.mjs --tag "${{ github.ref_name }}"
