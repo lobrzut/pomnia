@@ -1,6 +1,6 @@
 {
   "name": "pomnia",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Pomnia — one encrypted memory your AI agents share. Local-first, MCP-native: encrypted vault, distill pipeline, embedded Brain.",
   "homepage": "https://pomnia.ai",
   "author": {
