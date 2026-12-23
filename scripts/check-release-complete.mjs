@@ -18,14 +18,18 @@
  * A missing class OR an asset from another version fails the check. Uploading
  * an old tarball only to satisfy a loose regex is not a fix.
  *
+ * Drafts are included: GitHub keeps them at `untagged-…` until publish, so
+ * this lists releases and matches `tag_name` instead of `gh release view`.
+ *
  *   node scripts/check-release-complete.mjs             # whatever /latest resolves to
  *   node scripts/check-release-complete.mjs --tag v0.1.82
  */
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { findReleaseByTagName, normalizeGithubRelease } from './lib/github-release.ts'
 import { assessReleaseAssets, requiresLinuxMiniAssets, versionFromTag } from './lib/release-assets.ts'
 import { unmetManifestClaims } from './lib/update-manifest.ts'
 
@@ -38,23 +42,57 @@ function die(msg) {
   process.exit(1)
 }
 
+function repoSlug() {
+  if (process.env.GITHUB_REPOSITORY) return process.env.GITHUB_REPOSITORY
+  if (process.env.GH_REPO) return process.env.GH_REPO
+  try {
+    return execFileSync('gh', ['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner'], {
+      encoding: 'utf8',
+    }).trim()
+  } catch {
+    return 'lobrzut/pomnia'
+  }
+}
+
+function listReleases(repo) {
+  const all = []
+  for (let page = 1; page <= 20; page++) {
+    const batch = JSON.parse(
+      execFileSync('gh', ['api', `repos/${repo}/releases?per_page=100&page=${page}`], {
+        encoding: 'utf8',
+      }),
+    )
+    if (!Array.isArray(batch)) {
+      throw new Error(`releases page ${page} was not a JSON array`)
+    }
+    all.push(...batch.map(normalizeGithubRelease))
+    if (batch.length < 100) break
+  }
+  return all
+}
+
+function downloadReleaseAsset(repo, asset, destPath) {
+  const body = execFileSync(
+    'gh',
+    ['api', `repos/${repo}/releases/assets/${asset.id}`, '-H', 'Accept: application/octet-stream'],
+    { maxBuffer: 20 * 1024 * 1024 },
+  )
+  writeFileSync(destPath, body)
+}
+
+const repo = repoSlug()
+
 let release
 try {
   if (tagArg) {
-    // `gh release view` works on drafts; the API tags path 404s them.
-    const raw = execFileSync('gh', ['release', 'view', tagArg, '--json', 'assets,isDraft,isPrerelease,tagName'], {
-      encoding: 'utf8',
-    })
-    const v = JSON.parse(raw)
-    release = {
-      tag_name: v.tagName,
-      draft: v.isDraft,
-      prerelease: v.isPrerelease,
-      assets: (v.assets ?? []).map((a) => ({ name: a.name })),
+    const found = findReleaseByTagName(listReleases(repo), tagArg)
+    if (!found) {
+      die(`no GitHub release (draft or published) has tag_name ${tagArg}`)
     }
+    release = found
   } else {
-    release = JSON.parse(
-      execFileSync('gh', ['api', 'repos/lobrzut/pomnia/releases/latest'], { encoding: 'utf8' }),
+    release = normalizeGithubRelease(
+      JSON.parse(execFileSync('gh', ['api', `repos/${repo}/releases/latest`], { encoding: 'utf8' })),
     )
   }
 } catch (e) {
@@ -81,13 +119,13 @@ if (!tagArg && (release.draft || release.prerelease)) {
 }
 
 for (const yml of ['latest.yml', 'latest-linux.yml', 'latest-mac.yml']) {
-  if (!names.includes(yml)) continue
+  const asset = (release.assets ?? []).find((a) => a.name === yml)
+  if (!asset) continue
   const dir = mkdtempSync(join(tmpdir(), 'pomnia-yml-'))
   try {
-    execFileSync('gh', ['release', 'download', release.tag_name, '--pattern', yml, '--dir', dir, '--clobber'], {
-      encoding: 'utf8',
-    })
-    const missing = unmetManifestClaims(readFileSync(join(dir, yml), 'utf8'), names)
+    const dest = join(dir, yml)
+    downloadReleaseAsset(repo, asset, dest)
+    const missing = unmetManifestClaims(readFileSync(dest, 'utf8'), names)
     if (missing.length) {
       die(`${yml} names ${missing.join(', ')} but those files are not on the release`)
     }

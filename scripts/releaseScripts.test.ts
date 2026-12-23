@@ -96,6 +96,44 @@ describe('release scripts', () => {
     expect(pkg.scripts['attach:mini-release']).toBe('tsx scripts/attach-mini-release.mjs')
   })
 
+  it('never lets electron-builder auto-publish a desktop pack', () => {
+    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+      scripts: Record<string, string>
+    }
+    expect(pkg.scripts['build:win']).toContain('electron-builder --win --publish never')
+    expect(pkg.scripts['pack:mac']).toContain('--publish never')
+    expect(pkg.scripts['build:linux']).toContain('--publish never')
+    const win = readFileSync(join(root, '.github/workflows/release-win.yml'), 'utf8')
+    expect(win).toContain('GH_TOKEN: \'\'')
+    expect(win).toContain('npm run build:win')
+  })
+
+  it('audits draft releases by listing tag_name, not gh release view', () => {
+    const check = readFileSync(join(scriptsDir, 'check-release-complete.mjs'), 'utf8')
+    const code = check.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    expect(code).toContain('findReleaseByTagName')
+    expect(code).toContain('/releases?per_page=100')
+    expect(code).not.toMatch(/gh release view/)
+    const linux = readFileSync(join(root, '.github/workflows/release-linux.yml'), 'utf8')
+    const verifyAt = linux.indexOf('verify-release-complete:')
+    expect(verifyAt).toBeGreaterThan(-1)
+    expect(linux.slice(verifyAt)).toMatch(/permissions:\s*\n\s*contents:\s*write/)
+  })
+
+  it('lets pack-brain-core own the release tarball so build-linux cannot clobber it', () => {
+    const linux = readFileSync(join(root, '.github/workflows/release-linux.yml'), 'utf8')
+    const packAt = linux.indexOf('pack-brain-core:')
+    const buildAt = linux.indexOf('build-linux:')
+    expect(packAt).toBeGreaterThan(-1)
+    expect(buildAt).toBeGreaterThan(packAt)
+    const packJob = linux.slice(packAt, buildAt)
+    const buildJob = linux.slice(buildAt)
+    expect(packJob).toContain('gh release upload "$TAG" "${ASSETS[@]}" --clobber')
+    expect(packJob).toContain('release/*.tar.gz')
+    expect(buildJob).toContain('keeping $(basename "$f") already on $TAG from pack-brain-core')
+    expect(buildJob).not.toMatch(/ASSETS=\(release\/\*\.AppImage release\/\*\.deb release\/\*\.tar\.gz/)
+  })
+
   it('writes release notes as a UTF-8 file', () => {
     const publish = releaseScripts.find((s) => s.name === 'publish-release.mjs')!.text
     const code = publish.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')

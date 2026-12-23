@@ -340,23 +340,51 @@ jobs:
             exit 1
           fi
           shopt -s nullglob
-          ASSETS=(release/*.AppImage release/*.deb release/*.tar.gz release/*.sha256 release/*.blockmap release/pomnia-*.commit)
+          # pack-brain-core owns pomnia-brain-core-*-linux-x64.tar.gz on the
+          # release. This job still packs a copy for the Actions artifact, but
+          # uploading it with --clobber replaced the earlier tarball.
+          ASSETS=(release/*.AppImage release/*.deb release/*.blockmap release/pomnia-*.commit)
+          for f in release/*.sha256; do
+            case "$(basename "$f")" in
+              pomnia-brain-core-*) ;;
+              *) ASSETS+=("$f") ;;
+            esac
+          done
           ASSETS+=(release/mini/PomniaMini-linux-x64.AppImage release/mini/PomniaMini-linux-x64.AppImage.sha256)
           if [ -f release/latest-linux.yml ]; then
             ASSETS+=(release/latest-linux.yml)
           fi
-          if [ ${#ASSETS[@]} -eq 0 ]; then
+          TARBALLS=(release/pomnia-brain-core-*-linux-x64.tar.gz release/pomnia-brain-core-*-linux-x64.tar.gz.sha256)
+          if [ ${#ASSETS[@]} -eq 0 ] && [ ${#TARBALLS[@]} -eq 0 ]; then
             echo "No Linux packages to upload"
             exit 1
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             # Existing release (often Windows-first): upload only — do not flip draft/published.
-            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+            if [ ${#ASSETS[@]} -gt 0 ]; then
+              gh release upload "$TAG" "${ASSETS[@]}" --clobber
+            fi
+            if [ ${#TARBALLS[@]} -gt 0 ]; then
+              have=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" --jq ".[] | select(.tag_name==\"${TAG}\") | .assets[].name")
+              missing=()
+              for f in "${TARBALLS[@]}"; do
+                if printf '%s\n' "$have" | grep -qx "$(basename "$f")"; then
+                  echo "keeping $(basename "$f") already on $TAG from pack-brain-core"
+                else
+                  missing+=("$f")
+                fi
+              done
+              if [ ${#missing[@]} -gt 0 ]; then
+                gh release upload "$TAG" "${missing[@]}"
+                echo "Attached fallback brain-core tarball to $TAG"
+              fi
+            fi
             echo "Attached Linux assets to existing $TAG"
           else
             # Draft only (F10). Publishing Linux-only as latest broke Windows CTAs
             # on v0.1.61–v0.1.63. CI never undrafts; promote-release is manual.
-            gh release create "$TAG" "${ASSETS[@]}" \
+            CREATE=("${ASSETS[@]}" "${TARBALLS[@]}")
+            gh release create "$TAG" "${CREATE[@]}" \
               --title "Pomnia ${TAG#v}" \
               --notes "Linux desktop app (AppImage/deb, unsigned), Pomnia Mini (PomniaMini-linux-x64.AppImage), and the self-hosted server tarball (pomnia-brain-core-*-linux-x64.tar.gz). Windows installer may follow via publish:release." \
               --draft
@@ -370,11 +398,15 @@ jobs:
     runs-on: ubuntu-latest
     needs: [pack-brain-core, build-linux]
     if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
       # Parallel macOS and Windows jobs are often still packing. An incomplete
       # tag stays a draft; this check is informational until every platform lands.
+      # contents:write is required to list draft releases — contents:read made
+      # `gh release view v0.2.0` answer "release not found".
       - name: Every platform present on this tag (version-bound)
         continue-on-error: true
         env:
