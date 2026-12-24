@@ -35,10 +35,14 @@ describe('first-launch mode picker', () => {
     const labels = uiLabels()
     expect(host.querySelector('[data-testid="mode-picker"]')).toBeTruthy()
     expect(host.textContent).toContain(labels.modePickerTitle)
+    expect(host.textContent).toContain('Jak chcesz używać Pomnii?')
     expect(host.textContent).toContain(labels.modePickerFullTitle)
     expect(host.textContent).toContain(labels.modePickerMiniTitle)
     expect(host.textContent).toContain(labels.modePickerFullBody)
+    expect(host.textContent).toContain('Lokalny skarbiec i wbudowany serwer na tym komputerze.')
     expect(host.textContent).toContain(labels.modePickerMiniBody)
+    expect(host.textContent).not.toContain('Jak chcesz używać Pomnia?')
+    expect(host.textContent).not.toContain('Lokalny vault')
   })
 
   it('renders the same choices in English', () => {

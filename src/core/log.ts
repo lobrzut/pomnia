@@ -3,6 +3,7 @@
 /** Tiny structured logger shared by engine + CLI. Honors POMNIA_DEBUG (legacy: RELIQUA_DEBUG). */
 
 import { writeFileLog } from './logFile.js'
+import { isIgnorableStdioError } from './stdioGuard.js'
 
 type Level = 'debug' | 'info' | 'warn' | 'error'
 
@@ -26,6 +27,17 @@ export function addLogSink(fn: (level: Level, msg: string) => void): () => void 
   }
 }
 
+function writeConsole(level: Level, line: string): void {
+  try {
+    if (level === 'error') console.error(line)
+    else if (level === 'warn') console.warn(line)
+    else console.log(line)
+  } catch (err) {
+    // A closed stdout/stderr pipe is a launch-environment fact, not an app bug.
+    if (!isIgnorableStdioError(err)) throw err
+  }
+}
+
 function emit(level: Level, args: unknown[]): void {
   if (order[level] < order[min]) return
   const msg = args
@@ -35,9 +47,7 @@ function emit(level: Level, args: unknown[]): void {
   writeFileLog(level, msg)
   for (const s of extraSinks) s(level, msg)
   if (sink) sink(level, msg)
-  if (level === 'error') console.error(line)
-  else if (level === 'warn') console.warn(line)
-  else console.log(line)
+  writeConsole(level, line)
 }
 
 export const log = {
