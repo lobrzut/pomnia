@@ -196,6 +196,34 @@ describe('release scripts', () => {
     }
   })
 
+  it('uploads each Windows GitHub asset name once and keeps an Actions artifact', () => {
+    const win = readFileSync(join(root, '.github/workflows/release-win.yml'), 'utf8')
+    const attachAt = win.indexOf('Attach to GitHub Release (tag pushes)')
+    expect(attachAt).toBeGreaterThan(-1)
+    const attach = win.slice(attachAt)
+    // collectMiniAssets writes release/mini/PomniaMini-win-x64.zip beside the
+    // versioned zip. A PomniaMini-*.zip glob plus the sealed copy in release/
+    // hands gh the same basename twice; GitHub answers 422 even with --clobber.
+    expect(attach).not.toMatch(/release\/mini\/PomniaMini-\*\.zip/)
+    expect(attach).toContain('release/mini/PomniaMini-${VERSION}.zip')
+    expect(attach).toContain('declare -A seen_asset')
+    expect(attach).toContain('skipping duplicate GitHub asset name')
+    expect(win).toContain('actions/upload-artifact@v4')
+    expect(win).toContain('name: pomnia-windows')
+    expect(win).toContain('if-no-files-found: error')
+  })
+
+  it('builds macOS arm64 on an explicit Apple Silicon label, not macos-latest', () => {
+    const mac = readFileSync(join(root, '.github/workflows/release-mac.yml'), 'utf8')
+    expect(mac).toContain('runner: macos-15-intel')
+    expect(mac).toMatch(/arch: arm64[\s\S]*?runner: macos-15\n|runner: macos-15\n[\s\S]*?arch: arm64/)
+    expect(mac).not.toMatch(/runner:\s*macos-latest/)
+    expect(mac).not.toMatch(/^concurrency:/m)
+    expect(mac).not.toMatch(/timeout-minutes:/)
+    expect(mac).toContain('publish-mac-manifest:')
+    expect(mac).toContain('needs: build-mac')
+  })
+
   it('creates tag releases as drafts and never auto-promotes them', () => {
     const workflows = [
       '.github/workflows/release-linux.yml',

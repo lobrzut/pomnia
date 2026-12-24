@@ -24,6 +24,15 @@ jobs:
     # 32291130994 sat unassigned for over an hour while arm64 finished in two
     # minutes. A build that never starts reports nothing, which is why this
     # names the runner explicitly instead of tracking a moving -latest.
+    #
+    # arm64 is macos-15 for the same reason. macos-latest moved to macos-26 in
+    # July 2026. On v0.2.0 (run 51448398529) and v0.2.1 (run 51467836571) the
+    # arm64 job asked for macos-latest, sat queued with runner_id 0 for 15
+    # minutes, and GitHub cancelled it: "The job was not acquired by Runner of
+    # type hosted even after multiple attempts". x64 on macos-15-intel started
+    # immediately both times. There is no timeout-minutes or concurrency key
+    # in this workflow; queue time is not a job timeout. Pinning macos-15
+    # keeps both arches on one OS generation and off the -latest pool.
     strategy:
       fail-fast: false
       matrix:
@@ -31,7 +40,7 @@ jobs:
           - runner: macos-15-intel
             arch: x64
             expect: x86_64
-          - runner: macos-latest
+          - runner: macos-15
             arch: arm64
             expect: arm64
     runs-on: ${{ matrix.runner }}

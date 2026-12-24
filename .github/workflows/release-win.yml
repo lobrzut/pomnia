@@ -51,6 +51,26 @@ jobs:
           GIT_COMMIT: ${{ github.sha }}
         run: npx tsx scripts/seal-release-dir.mjs
 
+      # Same safety net as macOS and Linux: the installer and Mini zips stay
+      # downloadable from the Actions run even if the GitHub Release upload
+      # fails. v0.2.1 packed every Windows binary and then lost them when
+      # `gh release upload` aborted on a duplicate asset name.
+      - name: Upload Actions artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pomnia-windows
+          path: |
+            release/Pomnia-*-setup.exe
+            release/Pomnia-*-setup.exe.blockmap
+            release/Pomnia-*-setup.exe.sha256
+            release/latest.yml
+            release/pomnia-*.commit
+            release/PomniaMini-win-x64.zip
+            release/PomniaMini-win-x64.zip.sha256
+            release/mini/PomniaMini-*.zip
+            release/mini/PomniaMini-*.zip.sha256
+          if-no-files-found: error
+
       - name: Attach to GitHub Release (tag pushes)
         if: startsWith(github.ref, 'refs/tags/')
         shell: bash
@@ -64,8 +84,17 @@ jobs:
             echo "refusing to modify published $TAG — cut the next version"
             exit 1
           fi
+          VERSION=$(node -p "require('./package.json').version")
           shopt -s nullglob
-          ASSETS=(
+          # `gh release upload` names each asset by basename. `release:mini`
+          # writes the stable Mini zip into release/mini/ as well as the
+          # versioned zip, and seal-release-dir copies that stable name into
+          # release/. A PomniaMini-*.zip glob therefore hands GitHub
+          # PomniaMini-win-x64.zip twice, and the second copy is HTTP 422
+          # "ReleaseAsset.name already exists" — --clobber does not help when
+          # both paths are in the same upload. Collect the versioned Mini zip
+          # by exact name, then drop any remaining duplicate basenames.
+          CANDIDATES=(
             release/Pomnia-*-setup.exe
             release/Pomnia-*-setup.exe.blockmap
             release/Pomnia-*-setup.exe.sha256
@@ -73,14 +102,37 @@ jobs:
             release/pomnia-*.commit
             release/PomniaMini-win-x64.zip
             release/PomniaMini-win-x64.zip.sha256
-            release/mini/PomniaMini-*.zip
-            release/mini/PomniaMini-*.zip.sha256
-            release/mini/*.zip.blockmap
+            "release/mini/PomniaMini-${VERSION}.zip"
+            "release/mini/PomniaMini-${VERSION}.zip.sha256"
+            "release/mini/PomniaMini-${VERSION}.zip.blockmap"
           )
+          ASSETS=()
+          declare -A seen_asset=()
+          for f in "${CANDIDATES[@]}"; do
+            [ -f "$f" ] || continue
+            base=$(basename "$f")
+            if [ -n "${seen_asset[$base]:-}" ]; then
+              echo "skipping duplicate GitHub asset name $base ($f; already ${seen_asset[$base]})"
+              continue
+            fi
+            seen_asset[$base]="$f"
+            ASSETS+=("$f")
+          done
           if [ ${#ASSETS[@]} -eq 0 ]; then
             echo "No Windows assets to upload"
             exit 1
           fi
+          for need in \
+            "release/Pomnia-${VERSION}-setup.exe" \
+            "release/mini/PomniaMini-${VERSION}.zip" \
+            "release/PomniaMini-win-x64.zip"
+          do
+            if [ ! -f "$need" ]; then
+              echo "missing $need"
+              exit 1
+            fi
+          done
+          printf 'upload %s\n' "${ASSETS[@]}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${ASSETS[@]}" --clobber
           else

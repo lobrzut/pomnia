@@ -3,7 +3,7 @@
 > **Since 2026-08-20 you do not need to do this by hand.**
 > `.github/workflows/release-mac.yml` builds both DMGs on every `v*` tag and
 > attaches them to the release — one runner per architecture (`macos-15-intel`
-> for x64, `macos-latest` for arm64), because cross-compiling put arm64 native
+> for x64, `macos-15` for arm64), because cross-compiling put arm64 native
 > modules inside the "Intel" app and it died on the first SQLite query.
 > This document covers the local build: useful for debugging, unnecessary for
 > releasing. History: the workflow failed silently on v0.1.61–v0.1.63 because it
@@ -181,7 +181,7 @@ Notarisation (`@electron/notarize`) is a separate step after signing; without it
 Workflow `.github/workflows/release-mac.yml`:
 
 - trigger: manual (`workflow_dispatch`) or a `v*` tag
-- runners: `macos-15-intel` (x64) and `macos-latest` (arm64), as a matrix
+- runners: `macos-15-intel` (x64) and `macos-15` (arm64), as a matrix
 - verification: every `.node` and `.dylib` in the packed app is checked with `file`, and the job fails rather than uploads if the architecture does not match the label on the DMG
 - artifacts: `Pomnia-*.dmg` from `release/`, attached to the release on tag pushes
 
