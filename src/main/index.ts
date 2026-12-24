@@ -208,6 +208,21 @@ import {
   resolveOllamaTransport,
   getOllamaTransportUrl,
 } from './ollamaSettings.js'
+import { installStdioEpipeGuard, safeWriteStdout } from '../core/stdioGuard.js'
+import { desktopCliOutput, parseDesktopCliAction } from './desktopCli.js'
+
+// Closed stdout/stderr (desktop launcher, systemd, piped shell) must not crash main.
+installStdioEpipeGuard()
+
+// `--version` / `--help` are CLI questions. Answer them before the lock, any
+// window, or userData — `Pomnia.AppImage --version` must not boot the GUI.
+const desktopCliAction = parseDesktopCliAction(process.argv)
+if (desktopCliAction) {
+  safeWriteStdout(
+    desktopCliOutput(desktopCliAction, { name: 'Pomnia', version: app.getVersion() }),
+  )
+  process.exit(0)
+}
 
 function vaultSkillsFields(path: string | null | undefined) {
   if (!path) {
