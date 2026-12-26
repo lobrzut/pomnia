@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Pomnia
-import { mkdirSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, writeFileSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -92,5 +92,35 @@ describe('MCP list_skills / get_skill', () => {
     const r = JSON.parse(runGetSkill({ name: 'nmap-recon' }, { skillsRoot: root }))
     expect(r.category).toBe('cyber')
     expect(r.content).toContain('Scan politely')
+  })
+
+  it('refuses a skill symlink that leaves the skills root', () => {
+    seed()
+    const outside = mkdtempSync(join(tmpdir(), 'pomnia-skill-out-'))
+    writeFileSync(join(outside, 'leak.md'), 'escaped skill body')
+    symlinkSync(join(outside, 'leak.md'), join(root, 'brain', 'escaped.md'))
+    try {
+      const r = JSON.parse(runGetSkill({ name: 'escaped' }, { skillsRoot: root }))
+      expect(r.error).toBeTruthy()
+      expect(JSON.stringify(r)).not.toContain('escaped skill body')
+    } finally {
+      rmSync(outside, { recursive: true, force: true })
+    }
+  })
+
+  it('allows a skill symlink whose target stays inside the skills root', () => {
+    seed()
+    symlinkSync(join(root, 'brain', 'think-for-me.md'), join(root, 'brain', 'alias.md'))
+    const r = JSON.parse(runGetSkill({ name: 'alias' }, { skillsRoot: root }))
+    expect(r.error).toBeUndefined()
+    expect(r.content).toContain('Think helper')
+  })
+
+  it('refuses a skill over the size cap', () => {
+    seed()
+    writeFileSync(join(root, 'brain', 'huge.md'), 'x'.repeat(1024 * 1024 + 10))
+    const r = JSON.parse(runGetSkill({ name: 'huge' }, { skillsRoot: root }))
+    expect(r.error).toMatch(/too large/)
+    expect(r.content).toBeUndefined()
   })
 })

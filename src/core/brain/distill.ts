@@ -7,6 +7,7 @@
  * Brain then only has to embed the finished note.
  */
 import type { Conversation } from '../model.js'
+import { redactSecrets } from '../../../packages/brain-core/src/redactSecrets.js'
 import { Ollama } from './ollama.js'
 
 export interface DistilledNote {
@@ -133,7 +134,8 @@ export const GARBAGE_THRESHOLD = 5.0
 /** Render a conversation to a transcript, budgeting characters (head + tail on overflow). */
 export function transcript(conv: Conversation, maxChars = 14000): { text: string; truncated: boolean } {
   const lines = conv.messages.map((m) => `${m.role.toUpperCase()}: ${m.text}`)
-  const full = lines.join('\n\n')
+  // Redact before the head/tail cut so a secret cannot survive as a fragment.
+  const full = redactSecrets(lines.join('\n\n'))
   if (full.length <= maxChars) return { text: full, truncated: false }
   const half = Math.floor(maxChars / 2)
   return { text: full.slice(0, half) + '\n\n…[truncated]…\n\n' + full.slice(-half), truncated: true }
@@ -200,7 +202,7 @@ export function assembleNote(conv: Conversation, fields: DistilledNote['fields']
     msgCount: conv.messages.length,
     quality,
     score,
-    markdown: sanitizeUnicode(fm + body),
+    markdown: sanitizeUnicode(redactSecrets(fm + body)),
     fields
   }
 }

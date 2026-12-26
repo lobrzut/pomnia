@@ -24,6 +24,10 @@ import { readdirSync, readFileSync, existsSync, statSync, type Dirent } from 'no
 import { join, basename } from 'node:path'
 
 import { isSafeSkillRel } from '../../admin/library.js'
+import { assertInsideVaultSync } from '../../storage/safeFs.js'
+
+/** A skill body over this is not a skill any more — same cap as the admin API. */
+export const GET_SKILL_MAX_BYTES = 1024 * 1024
 
 /** Above this, a listing stops being an answer and becomes a context leak. */
 const DEFAULT_LIMIT = 100
@@ -125,9 +129,16 @@ function isJunkSkillName(name: string): boolean {
   return false
 }
 
-function describeFile(file: string): string | undefined {
+function containedSkillPath(skillsRoot: string, file: string): string | null {
+  const safe = assertInsideVaultSync(skillsRoot, file)
+  return safe.ok ? safe.abs : null
+}
+
+function describeFile(file: string, skillsRoot?: string): string | undefined {
   try {
-    return parseFrontmatter(readFileSync(file, 'utf8')).description
+    const path = skillsRoot ? containedSkillPath(skillsRoot, file) : file
+    if (!path) return undefined
+    return parseFrontmatter(readFileSync(path, 'utf8')).description
   } catch {
     return undefined
   }
@@ -142,10 +153,11 @@ function listBrain(skillsRoot: string): SkillMeta[] {
     if (!ent.name.endsWith('.md')) continue
     if (isJunkSkillName(ent.name)) continue
     const file = join(dir, ent.name)
+    if (!containedSkillPath(skillsRoot, file)) continue
     out.push({
       kind: 'brain',
       name: basename(ent.name, '.md'),
-      description: describeFile(file),
+      description: describeFile(file, skillsRoot),
       path: file,
     })
   }
@@ -193,11 +205,12 @@ function listCli(skillsRoot: string): SkillMeta[] {
       const skillDir = join(base, ent.name)
       const file = join(skillDir, 'SKILL.md')
       if (existsSync(file)) {
+        if (!containedSkillPath(skillsRoot, file)) continue
         out.push({
           kind: 'cli',
           name: ent.name,
           category,
-          description: describeFile(file),
+          description: describeFile(file, skillsRoot),
           path: file,
         })
       } else if (depth < CLI_MAX_DEPTH) {
@@ -382,15 +395,16 @@ function findSkill(root: string, name: string): SkillMeta | { matches: SkillMeta
   if (isSafeSkillRel(name)) {
     const file = join(root, name)
     if (!existsSync(file) || !statSync(file).isFile()) return null
+    if (!containedSkillPath(root, file)) return null
     const parts = name.split('/')
     if (parts[0] === 'brain') {
-      return { kind: 'brain', name: basename(parts[1], '.md'), description: describeFile(file), path: file }
+      return { kind: 'brain', name: basename(parts[1], '.md'), description: describeFile(file, root), path: file }
     }
     return {
       kind: 'cli',
       name: parts[parts.length - 2],
       category: parts.length === 4 ? parts[1] : undefined,
-      description: describeFile(file),
+      description: describeFile(file, root),
       path: file,
     }
   }
@@ -402,8 +416,8 @@ function findSkill(root: string, name: string): SkillMeta | { matches: SkillMeta
 
   if (!wantCat) {
     const brainFile = join(root, 'brain', `${bare}.md`)
-    if (existsSync(brainFile) && statSync(brainFile).isFile()) {
-      return { kind: 'brain', name: bare, description: describeFile(brainFile), path: brainFile }
+    if (existsSync(brainFile) && statSync(brainFile).isFile() && containedSkillPath(root, brainFile)) {
+      return { kind: 'brain', name: bare, description: describeFile(brainFile, root), path: brainFile }
     }
   }
 
@@ -454,7 +468,27 @@ export function runGetSkill(args: unknown, deps: SkillsDeps): string {
     )
   }
 
-  const content = readFileSync(found.path, 'utf8')
+  const safePath = containedSkillPath(root, found.path)
+  if (!safePath) {
+    return JSON.stringify({
+      error: `skill escapes the skills root: ${name}`,
+      skillsRoot: root,
+    })
+  }
+  let size = 0
+  try {
+    size = statSync(safePath).size
+  } catch (e) {
+    return JSON.stringify({ error: `skill unreadable: ${(e as Error).message}` })
+  }
+  if (size > GET_SKILL_MAX_BYTES) {
+    return JSON.stringify({
+      error: 'skill too large',
+      detail: `over ${GET_SKILL_MAX_BYTES / 1024} kB`,
+      path: found.path,
+    })
+  }
+  const content = readFileSync(safePath, 'utf8')
   const fm = parseFrontmatter(content)
   // A bare name tries brain/ first, so an own skill answers even when a cli
   // package uses the same name. That stays the answer — an own skill is a

@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, utimesSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, utimesSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -157,5 +157,27 @@ describe('templates are views, not file paths', () => {
     // No `pomnia://file/{path}`: that is a file browser, and it makes the user
     // learn the vault's layout to ask a question about their own memory.
     expect(t.some((x) => x.includes('file/'))).toBe(false)
+  })
+})
+
+describe('readResource — vault boundary', () => {
+  it('refuses a symlink that leaves the vault', () => {
+    const outside = mkdtempSync(join(tmpdir(), 'pomnia-res-out-'))
+    writeFileSync(join(outside, 'SECRET.md'), 'do not read me\n')
+    symlinkSync(join(outside, 'SECRET.md'), join(vault, 'sprawy', 'escaped.md'))
+    try {
+      expect(readResource(vault, uriFor('sprawa', 'escaped'))).toMatchObject({
+        error: expect.stringContaining('escapes'),
+      })
+    } finally {
+      rmSync(outside, { recursive: true, force: true })
+    }
+  })
+
+  it('allows a symlink whose target stays inside the vault', () => {
+    writeFileSync(join(vault, 'sprawy', 'inside-target.md'), '# Inside\nkept\n')
+    symlinkSync(join(vault, 'sprawy', 'inside-target.md'), join(vault, 'sprawy', 'inside-link.md'))
+    const got = readResource(vault, uriFor('sprawa', 'inside-link'))
+    expect('text' in got && got.text).toContain('kept')
   })
 })

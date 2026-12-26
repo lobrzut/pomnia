@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { applyFile, readSyncFile, sha256 } from '../sync/receive.js'
-import { resolveSafeVaultAbs } from './safeFs.js'
+import { resolveSafeVaultAbs, resolveSafeVaultAbsSync } from './safeFs.js'
 
 describe('resolveSafeVaultAbs (F09)', () => {
   let root: string
@@ -40,6 +40,13 @@ describe('resolveSafeVaultAbs (F09)', () => {
     await mkdir(join(root, 'sessions'), { recursive: true })
     const r = await resolveSafeVaultAbs(root, 'sessions/new.md')
     expect(r.ok).toBe(true)
+  })
+
+  it('sync resolver matches the async containment rule', async () => {
+    await symlink(outside, join(root, 'sessions'), process.platform === 'win32' ? 'junction' : 'dir')
+    const escaped = resolveSafeVaultAbsSync(root, 'sessions/sentinel.md')
+    expect(escaped.ok).toBe(false)
+    if (!escaped.ok) expect(escaped.reason).toBe('symlink-escape')
   })
 })
 

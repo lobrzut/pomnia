@@ -74,4 +74,21 @@ describe('save_conversation never replaces a note that is already there', () => 
     await runSaveConversation({ source: 's', topic: 't', summary: 'y' }, { vaultRoot })
     expect(sessions().filter((f) => f.endsWith('.tmp'))).toEqual([])
   })
+
+  it('redacts secrets before writing the session note', async () => {
+    const token = 'ghp_abcdefghijklmnopqrstuvwxyz1234'
+    await runSaveConversation(
+      {
+        source: 'cursor',
+        topic: 'leak',
+        summary: `used ${token}`,
+        commands_run: ['curl -u alice:s3cretPass https://example.test'],
+      },
+      { vaultRoot },
+    )
+    const body = bodies().join('\n')
+    expect(body).toContain('[REDACTED]')
+    expect(body).not.toContain(token)
+    expect(body).not.toContain('s3cretPass')
+  })
 })
