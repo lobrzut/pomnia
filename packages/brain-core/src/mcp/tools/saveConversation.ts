@@ -21,6 +21,8 @@ import { join } from 'node:path'
 const NL = String.fromCharCode(10)
 import { z } from 'zod'
 
+import { redactSecrets, redactSecretsList } from '../../redactSecrets.js'
+
 export const saveConversationSchema = {
   type: 'object' as const,
   properties: {
@@ -115,8 +117,18 @@ export async function runSaveConversation(
 
   const a = argsSchema.parse(args)
   const src = a.source.trim().toLowerCase() || 'unknown'
-  const topic = a.topic.trim() || 'untitled'
-  const summary = a.summary.trim()
+  const topic = redactSecrets(a.topic.trim() || 'untitled')
+  const summary = redactSecrets(a.summary.trim())
+  const decisions = redactSecretsList(a.decisions)
+  const solutions = redactSecretsList(a.solutions)
+  const rootCauses = redactSecretsList(a.root_causes)
+  const attemptsFailed = redactSecretsList(a.attempts_failed)
+  const filesTouched = redactSecretsList(a.files_touched)
+  const commandsRun = redactSecretsList(a.commands_run)
+  const endpoints = redactSecretsList(a.endpoints_urls_ips)
+  const errorsSeen = redactSecretsList(a.errors_seen)
+  const facts = redactSecretsList(a.facts)
+  const openQuestions = redactSecretsList(a.open_questions)
 
   const slug = slugify(topic)
   const { date, time } = nowParts()
@@ -138,16 +150,16 @@ export async function runSaveConversation(
     `---\n\n` +
     `# ${date} · ${src} · ${topic}\n\n` +
     `## Summary\n${summary}\n\n` +
-    `## Decisions\n${bullets(a.decisions)}\n\n` +
-    `## Root causes\n${bullets(a.root_causes)}\n\n` +
-    `## Solutions\n${bullets(a.solutions)}\n` +
-    section('Attempts that failed', a.attempts_failed) +
-    section('Files touched', a.files_touched) +
-    section('Commands run', a.commands_run) +
-    section('Endpoints / URLs / IPs', a.endpoints_urls_ips) +
-    section('Errors seen', a.errors_seen) +
-    `\n## Facts\n${bullets(a.facts)}\n\n` +
-    `## Open questions\n${bullets(a.open_questions)}\n`
+    `## Decisions\n${bullets(decisions)}\n\n` +
+    `## Root causes\n${bullets(rootCauses)}\n\n` +
+    `## Solutions\n${bullets(solutions)}\n` +
+    section('Attempts that failed', attemptsFailed) +
+    section('Files touched', filesTouched) +
+    section('Commands run', commandsRun) +
+    section('Endpoints / URLs / IPs', endpoints) +
+    section('Errors seen', errorsSeen) +
+    `\n## Facts\n${bullets(facts)}\n\n` +
+    `## Open questions\n${bullets(openQuestions)}\n`
 
   // session_id is minute-resolution, so two saves in the same minute with the
   // same source and topic land on the same path - and rename() replaces what is

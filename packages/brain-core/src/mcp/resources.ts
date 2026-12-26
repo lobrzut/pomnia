@@ -32,6 +32,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
+import { resolveSafeVaultAbsSync } from '../storage/safeFs.js'
+
 export const RESOURCE_SCHEME = 'pomnia'
 
 /** Directories a URI may address, and what each one is for. */
@@ -121,7 +123,9 @@ function listArea(vaultRoot: string, area: AreaName, limit: number): ResourceEnt
     const name = basename(f, '.md')
     let description: string | undefined
     try {
-      description = titleOf(readFileSync(join(dir, f), 'utf8'), name)
+      const safe = resolveSafeVaultAbsSync(vaultRoot, `${AREAS[area].dir}/${f}`)
+      if (!safe.ok) continue
+      description = titleOf(readFileSync(safe.abs, 'utf8'), name)
     } catch {
       /* a note that will not open is still worth listing by name */
     }
@@ -208,7 +212,9 @@ function readRecent(vaultRoot: string, days: number): string {
     }
     for (const f of files) {
       try {
-        const st = statSync(join(dir, f))
+        const safe = resolveSafeVaultAbsSync(vaultRoot, `${AREAS[area].dir}/${f}`)
+        if (!safe.ok) continue
+        const st = statSync(safe.abs)
         if (st.mtimeMs >= cutoff) {
           found.push({ area, name: basename(f, '.md'), mtime: st.mtimeMs })
         }
@@ -237,10 +243,13 @@ export function readResource(vaultRoot: string, uri: string): ResourceContents |
     return { uri, mimeType: 'text/markdown', text: readRecent(vaultRoot, days) }
   }
 
+  const rel = `${AREAS[parsed.area].dir}/${parsed.key}.md`
   const file = join(vaultRoot, AREAS[parsed.area].dir, `${parsed.key}.md`)
   if (!existsSync(file)) return { error: `no such resource: ${uri}` }
+  const safe = resolveSafeVaultAbsSync(vaultRoot, rel)
+  if (!safe.ok) return { error: `resource escapes the vault: ${uri}` }
   try {
-    return { uri, mimeType: 'text/markdown', text: readFileSync(file, 'utf8') }
+    return { uri, mimeType: 'text/markdown', text: readFileSync(safe.abs, 'utf8') }
   } catch (e) {
     return { error: `${uri}: ${(e as Error).message}` }
   }

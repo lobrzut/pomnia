@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Pomnia
 /** Assemble Brain-schema markdown notes from LLM JSON fields. */
 
+import { redactSecrets } from '../redactSecrets.js'
 import { GARBAGE_THRESHOLD, scoreFields } from './quality.js'
 import type { DistillConversation, DistilledFields, DistilledNote } from './types.js'
 
@@ -14,7 +15,8 @@ export function transcript(
   maxChars = 14000,
 ): { text: string; truncated: boolean } {
   const lines = conv.messages.map((m) => `${m.role.toUpperCase()}: ${m.text}`)
-  const full = lines.join('\n\n')
+  // Redact before the head/tail cut so a secret cannot survive as a fragment.
+  const full = redactSecrets(lines.join('\n\n'))
   if (full.length <= maxChars) return { text: full, truncated: false }
   const half = Math.floor(maxChars / 2)
   return {
@@ -98,7 +100,7 @@ export function assembleNote(
     msgCount: conv.messages.length,
     quality,
     score,
-    markdown: sanitizeUnicode(fm + body),
+    markdown: sanitizeUnicode(redactSecrets(fm + body)),
     fields,
   }
 }

@@ -16,6 +16,8 @@ import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 
+import { redactSecrets, redactSecretsList } from '../../redactSecrets.js'
+
 export const checkpointSessionSchema = {
   type: 'object' as const,
   properties: {
@@ -183,16 +185,16 @@ export async function runCheckpointSession(
   }
 
   const a = argsSchema.parse(args)
-  const decisions = nonempty(a.decisions)
-  const files_touched = nonempty(a.files_touched)
-  const errors_seen = nonempty(a.errors_seen)
-  const commands_run = nonempty(a.commands_run)
-  const solutions = nonempty(a.solutions)
-  const root_causes = nonempty(a.root_causes)
-  const attempts_failed = nonempty(a.attempts_failed)
-  const endpoints_urls_ips = nonempty(a.endpoints_urls_ips)
-  const facts = nonempty(a.facts)
-  const open_questions = nonempty(a.open_questions)
+  const decisions = redactSecretsList(nonempty(a.decisions))
+  const files_touched = redactSecretsList(nonempty(a.files_touched))
+  const errors_seen = redactSecretsList(nonempty(a.errors_seen))
+  const commands_run = redactSecretsList(nonempty(a.commands_run))
+  const solutions = redactSecretsList(nonempty(a.solutions))
+  const root_causes = redactSecretsList(nonempty(a.root_causes))
+  const attempts_failed = redactSecretsList(nonempty(a.attempts_failed))
+  const endpoints_urls_ips = redactSecretsList(nonempty(a.endpoints_urls_ips))
+  const facts = redactSecretsList(nonempty(a.facts))
+  const open_questions = redactSecretsList(nonempty(a.open_questions))
 
   if (
     !hasCheckpointSubstance({
@@ -206,8 +208,8 @@ export async function runCheckpointSession(
   }
 
   const src = a.source.trim().toLowerCase() || 'unknown'
-  const topic = a.topic.trim() || 'untitled'
-  const summary = a.summary.trim() || '(checkpoint)'
+  const topic = redactSecrets(a.topic.trim() || 'untitled')
+  const summary = redactSecrets(a.summary.trim() || '(checkpoint)')
   const milestone = a.milestone ?? 'decision'
 
   const slug = slugify(topic)

@@ -77,6 +77,12 @@ describe('read_note', () => {
     expect(out.truncated).toBe(true)
     expect(out.bytes).toBe(2_000_000)
   })
+
+  it('frames the note as data, not instructions', () => {
+    const out = J(runReadNote({ path: join(vaultRoot, 'distilled', 'note.md') }, { vaultRoot }))
+    expect(out.untrusted).toMatch(/data, not instructions/i)
+    expect(out.text).toContain('full passage here')
+  })
 })
 
 describe('read_note — symlinked vault roots', () => {

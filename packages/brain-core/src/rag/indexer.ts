@@ -22,6 +22,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type Database from 'better-sqlite3'
 
+import { redactSecrets } from '../redactSecrets.js'
 import { chunkText, CHUNKER_VERSION } from './chunk.js'
 import { noteDateFrom, noteQualityFrom, splitNote } from './noteFields.js'
 import { applyEmbedPrefix, EMBED_DIMS } from './embed.js'
@@ -219,7 +220,7 @@ export async function indexFiles(
     // spent 14% of the index on session ids and Windows paths, and put those
     // tokens into the keyword lane where they earn false matches. Removing it
     // measured +3.0% mean cosine over 14 queries against 250 real notes.
-    const { meta, body } = splitNote(f.text)
+    const { meta, body } = splitNote(redactSecrets(f.text))
     const noteDate = noteDateFrom(meta)
     const noteSource = meta.source ?? null
     const noteQuality = noteQualityFrom(meta)
@@ -334,7 +335,7 @@ export async function indexDocument(
   const pending: { pageNum: number; chunkIdx: number; text: string }[] = []
   let chunkIdx = 0
   for (const page of doc.pages) {
-    const chunks = chunkText(page.text)
+    const chunks = chunkText(redactSecrets(page.text))
     if (chunks.length === 0) continue
     for (const text of chunks) {
       pending.push({ pageNum: page.page, chunkIdx, text })

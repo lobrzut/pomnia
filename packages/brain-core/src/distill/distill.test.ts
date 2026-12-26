@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { assembleNote, coerceFields } from './note.js'
+import { assembleNote, coerceFields, transcript } from './note.js'
 import { GARBAGE_THRESHOLD, scoreFields } from './quality.js'
 import { createDistillJob, distillRunnable } from './job.js'
 import { distillConversation, isWorthDistilling } from './engine.js'
@@ -208,5 +208,36 @@ describe('what was tried and did not work', () => {
   it('is an empty array, never undefined, when the model omits the key', () => {
     expect(coerceFields('{"summary":"x"}').attemptsFailed).toEqual([])
     expect(coerceFields('not json').attemptsFailed).toEqual([])
+  })
+
+  it('redacts secrets in the assembled note and in the transcript before truncation', () => {
+    const token = 'ghp_abcdefghijklmnopqrstuvwxyz1234'
+    const note = assembleNote(
+      sampleConv(),
+      {
+        summary: `used ${token}`,
+        decisions: [`password=hunter2`],
+        solutions: [],
+        facts: [],
+        openQuestions: [],
+        attemptsFailed: [],
+      },
+      'qwen2.5:14b',
+    )
+    expect(note.markdown).toContain('[REDACTED]')
+    expect(note.markdown).not.toContain(token)
+    expect(note.markdown).not.toContain('hunter2')
+
+    const conv = sampleConv({
+      messages: [
+        { role: 'user', text: `here is ${token} ${'x'.repeat(80)}` },
+        { role: 'assistant', text: 'ok ' + 'y'.repeat(80) },
+        { role: 'user', text: 'thanks ' + 'z'.repeat(80) },
+      ],
+    })
+    const cut = transcript(conv, 80)
+    expect(cut.truncated).toBe(true)
+    expect(cut.text).not.toContain(token)
+    expect(cut.text).toContain('[REDACTED]')
   })
 })

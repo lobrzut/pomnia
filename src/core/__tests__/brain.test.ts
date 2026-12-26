@@ -70,6 +70,30 @@ describe('brain/distill', () => {
     expect(specific.markdown).toContain('src/core/crypto.ts')
   })
 
+  it('redacts secrets in assembled notes and transcripts', () => {
+    const token = 'ghp_abcdefghijklmnopqrstuvwxyz1234'
+    const conv: Conversation = { id: 'abc12345', source: 'cursor', title: 'Demo', messages: [{ role: 'user', text: `token ${token}` }] }
+    const note = assembleNote(
+      conv,
+      { summary: `saw ${token}`, decisions: ['password=hunter2'], solutions: [], facts: [], openQuestions: [] },
+      'qwen2.5:14b'
+    )
+    expect(note.markdown).toContain('[REDACTED]')
+    expect(note.markdown).not.toContain(token)
+    expect(note.markdown).not.toContain('hunter2')
+    const cut = transcript(
+      {
+        id: 'x',
+        source: 'cursor',
+        title: 't',
+        messages: [{ role: 'user', text: `${token} ${'x'.repeat(200)}` }]
+      },
+      80
+    )
+    expect(cut.text).not.toContain(token)
+    expect(cut.text).toContain('[REDACTED]')
+  })
+
   it('pre-filters trivial conversations before they ever reach the LLM', () => {
     const trivial: Conversation = {
       id: 'g1', source: 'cursor', title: 'hi',

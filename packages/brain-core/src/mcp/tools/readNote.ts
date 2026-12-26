@@ -17,6 +17,8 @@
 import { existsSync, realpathSync, statSync, openSync, readSync, closeSync } from 'node:fs'
 import { isAbsolute, resolve, sep } from 'node:path'
 
+import { UNTRUSTED_DATA_NOTE } from '../untrustedData.js'
+
 /** Full notes are small; a library chunk's source file can be large. Cap the read. */
 const DEFAULT_MAX = 12_000
 const HARD_MAX = 40_000
@@ -125,5 +127,6 @@ export function runReadNote(args: unknown, deps: ReadNoteDeps): string {
     truncated,
     ...(truncated ? { note: `Showing the first ${text.length} chars of a ${st.size}-byte file. Raise max_chars for more.` } : {}),
     text,
+    untrusted: UNTRUSTED_DATA_NOTE,
   })
 }

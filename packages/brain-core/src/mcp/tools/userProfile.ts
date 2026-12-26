@@ -20,6 +20,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { writeFileKeepingPrevSync } from '../../archive/durableWrite.js'
+import { redactSecrets } from '../../redactSecrets.js'
+import { assertInsideVaultSync } from '../../storage/safeFs.js'
 import { z } from 'zod'
 
 export const USER_MAX = 2200
@@ -80,6 +82,17 @@ export interface UserProfileDeps {
   userMdPath: string
 }
 
+function vaultRootOf(userMdPath: string): string {
+  return dirname(userMdPath)
+}
+
+/** Resolve a vault file and refuse a symlink that leaves the vault. */
+function safeVaultFile(userMdPath: string, abs: string): string | null {
+  if (!existsSync(abs)) return abs
+  const safe = assertInsideVaultSync(vaultRootOf(userMdPath), abs)
+  return safe.ok ? safe.abs : null
+}
+
 /** Read the whole profile file, or empty string if missing. */
 function readProfile(path: string): string {
   if (!existsSync(path)) return ''
@@ -117,8 +130,12 @@ function agentsMdHint(userMdPath: string): string {
       `(how to work with this user + Handshake) outside the ${USER_MAX}-char USER.md cap.`
     )
   }
+  const safeAgents = safeVaultFile(userMdPath, agentsPath)
+  if (!safeAgents) {
+    return `\n\n[AGENTS] vault/AGENTS.md resolves outside the vault and was not read.`
+  }
   try {
-    const brief = readFileSync(agentsPath, 'utf-8').trim()
+    const brief = readFileSync(safeAgents, 'utf-8').trim()
     if (!brief) return `\n\n[AGENTS] vault/AGENTS.md exists but is empty.`
     // Inject a lean preview, not the whole brief: the full file loads every
     // session in every client, so every extra char is paid many times over.
@@ -143,7 +160,11 @@ export async function runGetUserProfile(
       'No user profile yet. Call memory(add,...) to create entries.' + agentsMdHint(deps.userMdPath)
     )
   }
-  const content = readProfile(deps.userMdPath)
+  const safeUser = safeVaultFile(deps.userMdPath, deps.userMdPath)
+  if (!safeUser) {
+    return 'error: USER.md resolves outside the vault and was not read.'
+  }
+  const content = readProfile(safeUser)
   const used = content.length
   const pct = Math.floor((used / USER_MAX) * 100)
   return (
@@ -156,8 +177,10 @@ export async function runMemory(
   deps: UserProfileDeps,
 ): Promise<string> {
   const a = memoryArgsSchema.parse(args)
-  const content = a.content.trim()
-  const newContent = a.new_content.trim()
+  // Find/remove keys stay as sent so an existing line can still be matched.
+  // Anything written into USER.md is redacted first.
+  const content = a.action === 'add' ? redactSecrets(a.content.trim()) : a.content.trim()
+  const newContent = redactSecrets(a.new_content.trim())
 
   if (!content) return 'error: content required'
 
@@ -172,7 +195,12 @@ export async function runMemory(
   }
 
   const section = `§ ${CATEGORY_TO_SECTION[a.category] ?? 'PROFIL'}`
-  const current = readProfile(deps.userMdPath)
+  if (existsSync(deps.userMdPath) && !safeVaultFile(deps.userMdPath, deps.userMdPath)) {
+    return 'error: USER.md resolves outside the vault and was not written.'
+  }
+  const current = existsSync(deps.userMdPath)
+    ? readProfile(safeVaultFile(deps.userMdPath, deps.userMdPath) ?? deps.userMdPath)
+    : ''
   let next: string
 
   if (a.action === 'add') {
@@ -214,7 +242,10 @@ export async function runMemory(
     )
   }
 
-  writeProfile(deps.userMdPath, next)
+  const writePath = existsSync(deps.userMdPath)
+    ? (safeVaultFile(deps.userMdPath, deps.userMdPath) ?? deps.userMdPath)
+    : deps.userMdPath
+  writeProfile(writePath, next)
   const used = next.length
   const pct = Math.floor((used / USER_MAX) * 100)
   return `✓ Profile updated (${a.action}) — ${used}/${USER_MAX} chars (${pct}%)\n\n${next}`

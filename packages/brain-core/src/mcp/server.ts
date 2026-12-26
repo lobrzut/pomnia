@@ -70,6 +70,7 @@ import { authenticate, touchLogin } from '../admin/users.js'
 import { collectOverview, createActivityRing, type ActivityRing } from '../admin/overview.js'
 import { isPomniaService } from '../serviceName.js'
 import { collectHealth, redactHealth } from '../health.js'
+import { redactSecrets } from '../redactSecrets.js'
 import { indexDir, indexFiles } from '../rag/indexer.js'
 import { createReranker } from '../rag/rerank.js'
 import { createDistillJob, parseConversation } from '../distill/index.js'
@@ -245,13 +246,13 @@ const MCP_QUERY_TOOLS = new Set([
   'list_cli_skills',
 ])
 
-function mcpQueryDetail(tool: string, args: unknown): string | undefined {
+export function mcpQueryDetail(tool: string, args: unknown): string | undefined {
   if (tool === 'search_library' && args && typeof args === 'object' && 'query' in args) {
-    const q = String((args as { query: unknown }).query).trim()
+    const q = redactSecrets(String((args as { query: unknown }).query).trim())
     if (q) return q.length > 48 ? `${q.slice(0, 47)}…` : q
   }
   if (tool === 'get_skill' && args && typeof args === 'object' && 'name' in args) {
-    const n = String((args as { name: unknown }).name).trim()
+    const n = redactSecrets(String((args as { name: unknown }).name).trim())
     if (n) return n.length > 48 ? `${n.slice(0, 47)}…` : n
   }
   return tool

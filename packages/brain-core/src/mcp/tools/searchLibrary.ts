@@ -16,6 +16,7 @@ import { search, type SearchSource } from '../../rag/search.js'
 import { classifyGrounding, keywordHits, noteDate, semanticScore, SEM_MEANINGFUL } from '../../rag/grounding.js'
 import { keepLiveSources } from '../../rag/liveSources.js'
 import type { Reranker } from '../../rag/rerank.js'
+import { UNTRUSTED_DATA_NOTE } from '../untrustedData.js'
 
 export const searchLibrarySchema = {
   type: 'object' as const,
@@ -131,6 +132,7 @@ export async function runSearchLibrary(
     return JSON.stringify({
       hits: [],
       ...verdict,
+      untrusted: UNTRUSTED_DATA_NOTE,
       message: 'no results',
       ...(missing.length
         ? {
@@ -183,6 +185,7 @@ export async function runSearchLibrary(
   return JSON.stringify({
     hits: annotated,
     ...verdict,
+    untrusted: UNTRUSTED_DATA_NOTE,
     ...(missing.length
       ? {
           stale_dropped: missing.length,
